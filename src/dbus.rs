@@ -18,10 +18,12 @@ impl Service {
 }
 
 pub fn spawn(tx: Sender<Focus>) -> Result<()> {
-    let conn = zbus::blocking::connection::Builder::session()?
-        .name("org.holy.Wallpaper")?
-        .serve_at("/org/holy/Wallpaper", Service(tx))?
-        .build()?;
+    let conn = zbus::block_on(
+        zbus::connection::Builder::session()
+            .name("org.holy.Wallpaper")
+            .serve_at("/org/holy/Wallpaper", Service(tx))
+            .build(),
+    )?;
     // the connection serves requests on its own threads as long as it lives
     thread::spawn(move || {
         let _conn = conn;
