@@ -253,25 +253,33 @@ impl Anim {
         let nod = kb * (1.0 - kb).exp();
         add(&mut pose, self.head, [-3.0 * nod, 0.0, 0.0]);
         add(&mut pose, self.spine, [1.5 * nod, 0.0, 0.0]);
-        // one full turn with the head leading the body
+        // a small wind-up and dip, one full turn, then the pose settles; the head leads the body
         let (since, dir) = self.spin.get();
         let sk = (now - since).as_secs_f32();
         let sp = sk / SPIN_LEN;
+        let mut flare = 0.0;
         if (0.0..1.0).contains(&sp) {
-            let lead = (sp * std::f32::consts::PI).sin();
+            let u = ((sp - 0.15) / 0.85).clamp(0.0, 1.0);
+            let wind = (std::f32::consts::PI * (sp / 0.3).min(1.0)).sin();
+            let speed = 16.0 * u * u * (1.0 - u) * (1.0 - u);
+            flare = speed;
             if let Some(i) = self.root {
-                pose.rot[i] *= Quat::from_rotation_y(dir * TAU * smoother(sp));
+                pose.rot[i] *= Quat::from_rotation_y(dir * (TAU * smoother(u) - 0.35 * wind));
             }
-            add(&mut pose, self.head, [0.0, dir * 16.0 * lead, 0.0]);
-            add(&mut pose, self.spine, [0.0, 0.0, -dir * 2.5 * lead]);
+            add(&mut pose, self.head, [0.0, dir * 18.0 * speed, 0.0]);
+            add(&mut pose, self.spine, [0.0, 0.0, -dir * 3.0 * speed]);
+            add(&mut pose, self.arm_l, [0.0, 0.0, 12.0 * speed]);
+            add(&mut pose, self.arm_r, [0.0, 0.0, -12.0 * speed]);
+            if let Some(i) = self.center {
+                pose.pos[i].y -= 0.35 * wind;
+            }
         }
-
         let looking = self.apply_look(&mut pose, now);
         self.body.resolve(&self.skel, &mut pose);
         self.legs.solve(&self.skel, &mut pose, 0.0);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
-        let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get());
+        let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
         self.skel.skin(&pose, out);
         (now - self.start).as_secs_f32() < self.duration.get() * 1.2 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || self.blink_at(now) > 0.0 || looking || swinging

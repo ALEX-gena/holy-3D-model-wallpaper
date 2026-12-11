@@ -112,7 +112,7 @@ impl Phys {
     }
 
     // returns true while the cloth and hair are still swinging
-    pub fn step(&mut self, skel: &Skeleton, pose: &mut Pose, dt: f32, cfg: &PhysCfg) -> bool {
+    pub fn step(&mut self, skel: &Skeleton, pose: &mut Pose, dt: f32, cfg: &PhysCfg, flare: f32) -> bool {
         if !cfg.enabled || self.nodes.is_empty() {
             return false;
         }
@@ -140,10 +140,10 @@ impl Phys {
             }
             // columns of the skirt and jacket are independent chains, so they only get a small swing
             let (k, limit, inertia) = match nd.family {
-                Family::Hair => (cfg.hair, 0.4, 0.6),
+                Family::Hair => (cfg.hair, 0.4 + 0.3 * flare, 0.6 + 0.25 * flare),
                 Family::Bangs => (cfg.hair * 2.0, 0.15, 0.5),
-                Family::Skirt => (cfg.skirt, 0.035, 0.5),
-                Family::Jacket => (cfg.jacket, 0.05, 0.5),
+                Family::Skirt => (cfg.skirt, 0.035 + 0.035 * flare, 0.5 + 0.2 * flare),
+                Family::Jacket => (cfg.jacket, 0.05 + 0.03 * flare, 0.5 + 0.2 * flare),
                 Family::Cloth => (cfg.cloth, 0.25, 0.7),
             };
             for _ in 0..subs {
