@@ -20,9 +20,16 @@ use smithay_client_toolkit::{
     reexports::calloop::{EventLoop, channel, timer::{TimeoutAction, Timer}},
     reexports::calloop_wayland_source::WaylandSource,
     reexports::client::{
-        Connection, Proxy, QueueHandle,
+        Connection, Dispatch, Proxy, QueueHandle,
         globals::registry_queue_init,
         protocol::{wl_output, wl_seat, wl_surface},
+    },
+    reexports::protocols::wp::{
+        fractional_scale::v1::client::{
+            wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1,
+            wp_fractional_scale_v1::{self, WpFractionalScaleV1},
+        },
+        viewporter::client::{wp_viewport::WpViewport, wp_viewporter::WpViewporter},
     },
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
@@ -46,7 +53,13 @@ struct App {
     anim: anim::Anim,
     mats: Vec<glam::Mat4>,
     pose_name: String,
+    // buffer size in pixels, and the size the compositor asked for in logical units
     size: (u32, u32),
+    logical: (u32, u32),
+    scale: f64,
+    viewport: Option<WpViewport>,
+    // kept alive so the compositor keeps sending preferred scales
+    _fractional: Option<WpFractionalScaleV1>,
     configured: bool,
     exit: bool,
 }
@@ -95,6 +108,16 @@ fn main() -> Result<()> {
     layer.set_exclusive_zone(-1);
     layer.set_keyboard_interactivity(KeyboardInteractivity::None);
     layer.set_size(0, 0);
+
+    // render at the real pixel size instead of letting the compositor stretch a smaller buffer
+    let fractional = globals
+        .bind::<WpFractionalScaleManagerV1, _, _>(&qh, 1..=1, ())
+        .ok()
+        .map(|m| m.get_fractional_scale(layer.wl_surface(), &qh, ()));
+    let viewport = globals
+        .bind::<WpViewporter, _, _>(&qh, 1..=1, ())
+        .ok()
+        .map(|v| v.get_viewport(layer.wl_surface(), &qh, ()));
     layer.commit();
 
     let cfg = config::Config::load()?;
@@ -114,6 +137,10 @@ fn main() -> Result<()> {
         anim,
         mats: Vec::new(),
         size: (0, 0),
+        logical: (0, 0),
+        scale: 1.0,
+        viewport,
+        _fractional: fractional,
         configured: false,
         exit: false,
     };
@@ -349,6 +376,19 @@ impl App {
         self.pose_name = name;
     }
 
+    fn apply_size(&mut self) {
+        let (lw, lh) = self.logical;
+        self.size = match &self.viewport {
+            Some(vp) => {
+                vp.set_destination(lw as i32, lh as i32);
+                ((lw as f64 * self.scale).round() as u32, (lh as f64 * self.scale).round() as u32)
+            }
+            None => (lw, lh),
+        };
+        println!("surface {lw}x{lh} at scale {:.2}, rendering {}x{}", self.scale, self.size.0, self.size.1);
+        self.configure_surface();
+    }
+
     fn configure_surface(&mut self) {
         let (w, h) = self.size;
         let g = &self.gpu;
@@ -413,8 +453,8 @@ impl LayerShellHandler for App {
         if w == 0 || h == 0 {
             return;
         }
-        self.size = (w, h);
-        self.configure_surface();
+        self.logical = (w, h);
+        self.apply_size();
         self.configured = true;
     }
 }
@@ -456,3 +496,33 @@ impl ProvidesRegistryState for App {
 }
 
 smithay_client_toolkit::delegate_dispatch2!(App);
+
+impl Dispatch<WpFractionalScaleV1, ()> for App {
+    fn event(
+        app: &mut Self,
+        _: &WpFractionalScaleV1,
+        event: wp_fractional_scale_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wp_fractional_scale_v1::Event::PreferredScale { scale } = event {
+            app.scale = scale as f64 / 120.0;
+            if app.configured {
+                app.apply_size();
+            }
+        }
+    }
+}
+
+impl Dispatch<WpFractionalScaleManagerV1, ()> for App {
+    fn event(_: &mut Self, _: &WpFractionalScaleManagerV1, _: <WpFractionalScaleManagerV1 as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<WpViewporter, ()> for App {
+    fn event(_: &mut Self, _: &WpViewporter, _: <WpViewporter as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
+
+impl Dispatch<WpViewport, ()> for App {
+    fn event(_: &mut Self, _: &WpViewport, _: <WpViewport as Proxy>::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {}
+}
