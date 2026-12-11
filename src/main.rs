@@ -404,7 +404,9 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     // step through time so the cloth and hair have settled like they would on screen
     let steps = (secs * 30.0) as u32;
     for i in 0..steps {
-        anim.update(t0 + Duration::from_secs_f32(i as f32 / 30.0), &mut mats);
+        let at = t0 + Duration::from_secs_f32(i as f32 / 30.0);
+        anim.update(at, &mut mats);
+        anim.camera(at);
     }
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);

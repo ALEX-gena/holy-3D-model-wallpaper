@@ -130,3 +130,61 @@ pose = ["look_down", "annoyed", "tsundere", "lean"]
 [[desktops]]
 index = 1
 pose = ["idle", "relax"]
+
+[poses.relax.cam]
+zoom = 1.0
+
+[poses.happy.cam]
+zoom = 1.07
+yaw = -6
+pitch = 2
+
+[poses.joy.cam]
+zoom = 1.09
+yaw = 8
+pitch = 3
+
+[poses.shy.cam]
+zoom = 1.1
+yaw = 9
+pitch = 7
+y = -0.02
+
+[poses.tsundere.cam]
+zoom = 1.06
+yaw = -10
+pitch = 2
+
+[poses.surprised.cam]
+zoom = 1.1
+pitch = -2
+
+[poses.annoyed.cam]
+zoom = 1.04
+yaw = 8
+pitch = -3
+
+[poses.sleepy.cam]
+zoom = 1.05
+yaw = 4
+pitch = 5
+y = -0.015
+
+[poses.wave.cam]
+zoom = 0.96
+yaw = -7
+x = 0.01
+
+[poses.look_side.cam]
+zoom = 1.03
+yaw = 12
+
+[poses.look_down.cam]
+zoom = 1.04
+pitch = 6
+y = -0.01
+
+[poses.lean.cam]
+zoom = 1.02
+yaw = -9
+pitch = 3

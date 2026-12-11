@@ -53,8 +53,27 @@ impl Default for Look {
     }
 }
 
+// per-pose camera: zoom factor, frame shifts, and angles in degrees around and above her
+#[derive(Deserialize, Clone, Copy)]
+#[serde(default)]
+pub struct CamDef {
+    pub zoom: f32,
+    pub x: f32,
+    pub y: f32,
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+impl Default for CamDef {
+    fn default() -> Self {
+        CamDef { zoom: 1.0, x: 0.0, y: 0.0, yaw: 0.0, pitch: 0.0 }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct PoseDef {
+    #[serde(default)]
+    pub cam: CamDef,
     #[serde(default)]
     pub face: HashMap<String, f32>,
     // offsets in model units: the hips for weight shift, or a foot to step
