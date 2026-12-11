@@ -30,6 +30,10 @@ pub struct Config {
     // poses with a fixed dramatic camera are rare: picked with this chance, at most once per gap
     #[serde(default)]
     pub special: Vec<String>,
+    #[serde(default)]
+    pub touch: TouchCfg,
+    #[serde(default)]
+    pub zones: Vec<Zone>,
     #[serde(default = "default_special_chance")]
     pub special_chance: f32,
     #[serde(default = "default_special_gap")]
@@ -121,6 +125,34 @@ pub struct PoseDef {
     pub moves: HashMap<String, [f32; 3]>,
     #[serde(flatten)]
     pub bones: HashMap<String, [f32; 3]>,
+}
+
+// the cursor resting on her head, hands or shoulders for a moment makes her react
+#[derive(Deserialize, Clone)]
+#[serde(default)]
+pub struct TouchCfg {
+    pub enabled: bool,
+    pub dwell: f32,
+    pub cooldown: f32,
+    pub head: Vec<String>,
+    pub hand: Vec<String>,
+    pub shoulder: Vec<String>,
+}
+
+impl Default for TouchCfg {
+    fn default() -> Self {
+        TouchCfg { enabled: true, dwell: 0.6, cooldown: 8.0, head: vec!["pat".into()], hand: vec!["hand_shy".into()], shoulder: vec!["ticklish".into()] }
+    }
+}
+
+// where the cursor is when the focus changes decides which poses are used; x and y are 0..1 of the screen
+#[derive(Deserialize)]
+pub struct Zone {
+    pub x: Option<[f32; 2]>,
+    pub y: Option<[f32; 2]>,
+    // within this distance of her head instead, as a fraction of the screen height
+    pub near_head: Option<f32>,
+    pub pose: Poses,
 }
 
 #[derive(Deserialize)]

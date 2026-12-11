@@ -13,6 +13,15 @@ pub struct Settings {
     pub look: Option<Look>,
     pub order: Option<Order>,
     pub idle_fps: Option<u32>,
+    pub touch: Option<bool>,
+    pub play: Option<Play>,
+}
+
+// a pose picked in the settings app; n changes with every press so the same pose can be played twice
+#[derive(Deserialize, Clone)]
+pub struct Play {
+    pub pose: String,
+    pub n: i64,
 }
 
 #[derive(Deserialize)]
@@ -61,4 +70,11 @@ impl Watch {
             }
         }
     }
+}
+
+// the settings app lists these as buttons
+pub fn write_poses(names: &[String]) {
+    let Some(dir) = path().and_then(|p| p.parent().map(|d| d.to_path_buf())) else { return };
+    let list = names.iter().map(|n| format!("{n:?}")).collect::<Vec<_>>().join(",");
+    let _ = std::fs::write(dir.join("poses.json"), format!("{{\"poses\":[{list}]}}"));
 }

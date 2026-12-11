@@ -69,6 +69,8 @@ pub struct Anim {
     shot_end: Cell<Instant>,
     cam_cfg: crate::config::CameraCfg,
     seed: Cell<u32>,
+    marks: [Option<usize>; 5],
+    points: Cell<[Vec3; 5]>,
     last_shot: Cell<Option<Kind>>,
     delay: Vec<f32>,
     delay_shy: Vec<f32>,
@@ -217,6 +219,8 @@ impl Anim {
             shot_prev: Cell::new((ago, [0.0; 7])),
             shot_end: Cell::new(ago),
             cam_cfg: cfg.camera.clone(),
+            marks: [skel.find("頭"), skel.find("左手首"), skel.find("右手首"), skel.find("左腕"), skel.find("右腕")],
+            points: Cell::new([Vec3::ZERO; 5]),
             last_shot: Cell::new(None),
             delay: (0..n).map(|i| bone_delay(skel.name(i), false)).collect(),
             delay_shy: (0..n).map(|i| bone_delay(skel.name(i), true)).collect(),
@@ -375,8 +379,30 @@ impl Anim {
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
+        let mut g = Vec::new();
+        self.skel.globals(&pose, &mut g);
+        let mut pts = [Vec3::ZERO; 5];
+        for (p, m) in pts.iter_mut().zip(&self.marks) {
+            if let Some(i) = m {
+                *p = g[*i].transform_point3(Vec3::ZERO);
+            }
+        }
+        // the head bone is at the neck, the face is a little above
+        pts[0].y += 0.7;
+        self.points.set(pts);
         self.skel.skin(&pose, out);
         (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.5 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
+    }
+
+    // head, wrists and shoulders in model space, as of the last frame
+    pub fn points(&self) -> [Vec3; 5] {
+        self.points.get()
+    }
+
+    pub fn pose_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = self.poses.keys().cloned().collect();
+        v.sort();
+        v
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {

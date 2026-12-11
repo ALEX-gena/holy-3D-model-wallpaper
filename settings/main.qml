@@ -17,8 +17,32 @@ Kirigami.ApplicationWindow {
         view: { x: 0, y: 0, zoom: 1 },
         look: { enabled: true, reach: 0.6, eye_speed: 14, head_speed: 5, eye: [14, 9], head: [22, 12], neck: [8, 4] },
         order: "random",
-        idle_fps: 10
+        idle_fps: 10,
+        touch: true,
+        play: { pose: "", n: 0 }
     })
+    property var poseNames: []
+    readonly property url posesFile: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/holy-wallpaper/poses.json"
+
+    function loadPoses() {
+        var r = new XMLHttpRequest();
+        r.open("GET", posesFile);
+        r.onreadystatechange = function () {
+            if (r.readyState === XMLHttpRequest.DONE && r.responseText) {
+                try {
+                    poseNames = JSON.parse(r.responseText).poses;
+                } catch (e) {
+                    console.log("poses.json: " + e);
+                }
+            }
+        };
+        r.send();
+    }
+
+    function play(name) {
+        s.play = { pose: name, n: Date.now() };
+        touch();
+    }
 
     function merge(dst, src) {
         for (var k in src) {
@@ -66,7 +90,7 @@ Kirigami.ApplicationWindow {
         saver.restart();
     }
 
-    Component.onCompleted: load()
+    Component.onCompleted: { load(); loadPoses(); }
 
     component Slide: RowLayout {
         id: row
@@ -104,6 +128,11 @@ Kirigami.ApplicationWindow {
                 text: "Gaze"
                 icon.name: "view-visible"
                 onTriggered: win.pageStack.replace(gazePage)
+            },
+            Kirigami.Action {
+                text: "Poses"
+                icon.name: "view-list-icons"
+                onTriggered: win.pageStack.replace(posesPage)
             },
             Kirigami.Action {
                 text: "Behavior"
@@ -224,6 +253,49 @@ Kirigami.ApplicationWindow {
                     from: 1; to: 15; stepSize: 0.5; decimals: 1
                     value: win.s.look.head_speed
                     onEdited: v => { win.s.look.head_speed = v; win.touch(); }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: posesPage
+
+        Kirigami.ScrollablePage {
+            title: "Poses"
+
+            ColumnLayout {
+                spacing: Kirigami.Units.largeSpacing
+
+                RowLayout {
+                    QQC2.Button {
+                        text: "Turn (desktop switch)"
+                        icon.name: "object-rotate-right"
+                        onClicked: win.play("@spin")
+                    }
+                    QQC2.Switch {
+                        text: "React to the cursor resting on her"
+                        checked: win.s.touch
+                        onToggled: { win.s.touch = checked; win.touch(); }
+                    }
+                }
+
+                QQC2.Label {
+                    text: "Press a pose to play it now."
+                    opacity: 0.7
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+
+                    Repeater {
+                        model: win.poseNames
+                        QQC2.Button {
+                            text: modelData
+                            onClicked: win.play(modelData)
+                        }
+                    }
                 }
             }
         }

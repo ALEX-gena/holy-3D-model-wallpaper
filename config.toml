@@ -814,3 +814,90 @@ shots = ["soft", "high"]
 zoom = 1.06
 pitch = 6
 yaw = -6
+
+[touch]
+enabled = true
+dwell = 0.6
+cooldown = 8
+head = ["pat"]
+hand = ["hand_shy"]
+shoulder = ["ticklish"]
+
+# where the cursor is when the focus changes picks the pose: the title bar and tabs at the top,
+# the panel edges, or close to her
+[[zones]]
+near_head = 0.16
+pose = ["shy", "surprised", "curious"]
+
+[[zones]]
+y = [0.0, 0.1]
+pose = ["look_down", "think", "curious", "hip"]
+
+[[zones]]
+x = [0.0, 0.1]
+pose = ["look_side", "back_look", "lean"]
+
+[[zones]]
+x = [0.9, 1.0]
+pose = ["wave", "playful", "happy"]
+
+[poses.pat]
+timing = "shy"
+duration = 0.7
+settle = [-3.0, 3.0, 1.0]
+shots = ["soft"]
+"首" = [-6, 0, 7]
+"頭" = [-9, 0, 10]
+"上半身" = [2, 0, 1]
+"左肩" = [0, 0, 6]
+"右肩" = [0, 0, -6]
+"左腕" = [10, 0, -56]
+"右腕" = [10, 0, 56]
+"左ひじ" = [0, 26, 0]
+"右ひじ" = [0, -26, 0]
+[poses.pat.face]
+"笑い" = 0.9
+"照れ" = 0.7
+"口角上げ" = 0.6
+[poses.pat.cam]
+zoom = 1.06
+pitch = 4
+
+[poses.hand_shy]
+timing = "shy"
+duration = 0.8
+settle = [-3.0, 2.0, 1.0]
+shots = []
+"首" = [-3, -6, 3]
+"頭" = [-5, -10, 5]
+"上半身" = [3, 0, 0]
+"左肩" = [0, 0, 5]
+"右肩" = [0, 0, -5]
+"左腕" = [26, 0, -56]
+"右腕" = [26, 0, 56]
+"左ひじ" = [0, 70, 0]
+"右ひじ" = [0, -70, 0]
+[poses.hand_shy.face]
+"照れ" = 0.9
+"困る" = 0.4
+"口横縮げ" = 0.3
+
+[poses.ticklish]
+timing = "shy"
+duration = 0.5
+settle = [2.0, 4.0, -1.0]
+shots = []
+"首" = [0, 0, -6]
+"頭" = [-3, 0, -10]
+"上半身" = [0, 0, 4]
+"上半身2" = [0, 0, -3]
+"左肩" = [0, 0, 10]
+"右肩" = [0, 0, -3]
+"左腕" = [14, 0, -52]
+"右腕" = [8, 0, 56]
+"左ひじ" = [0, 30, 0]
+"右ひじ" = [0, -20, 0]
+[poses.ticklish.face]
+"びっくり" = 1
+"照れ" = 0.5
+"口角上げ" = 0.3

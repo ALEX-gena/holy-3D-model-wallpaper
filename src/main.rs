@@ -73,6 +73,10 @@ struct App {
     watch: Option<settings::Watch>,
     mats: Vec<glam::Mat4>,
     pose_name: String,
+    pointer: (f32, f32),
+    hover: Option<(usize, Instant, f32, (f32, f32))>,
+    touch_at: Instant,
+    play_n: i64,
     special_at: Instant,
     special_last: String,
     window: Option<(String, String)>,
@@ -167,6 +171,7 @@ fn main() -> Result<()> {
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
+    settings::write_poses(&anim.pose_names());
     let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa)?;
 
     let mut app = App {
@@ -177,6 +182,10 @@ fn main() -> Result<()> {
         clear,
         gpu,
         pose_name: cfg.default.names().first().cloned().unwrap_or_default(),
+        pointer: (0.5, 0.5),
+        hover: None,
+        touch_at: Instant::now() - Duration::from_secs(60),
+        play_n: -1,
         special_at: Instant::now(),
         special_last: String::new(),
         window: None,
@@ -510,6 +519,48 @@ impl App {
         let [hx, hy] = self.gpu.renderer.project(self.head, aspect);
         let reach = self.cfg.look.reach.max(0.05);
         self.anim.look_at((x - hx) * aspect / reach, (y - hy) / reach);
+        self.pointer = (x, y);
+        self.touch(x, y, aspect);
+    }
+
+    // stroking: the cursor stays on one part for a moment and keeps moving there
+    fn touch(&mut self, x: f32, y: f32, aspect: f32) {
+        let t = &self.cfg.touch;
+        if !t.enabled || self.fullscreen {
+            return;
+        }
+        let pts = self.anim.points();
+        let r = &self.gpu.renderer;
+        // part: 0 head, 1 hand, 2 shoulder, with the radius in screen heights
+        let parts = [(0, pts[0], 0.07), (1, pts[1], 0.045), (1, pts[2], 0.045), (2, pts[3], 0.05), (2, pts[4], 0.05)];
+        let hit = parts.iter().find(|(_, p, rad)| {
+            let [px, py] = r.project(*p, aspect);
+            ((x - px) * aspect).hypot(y - py) < *rad
+        });
+        let now = Instant::now();
+        let Some((part, _, _)) = hit else {
+            self.hover = None;
+            return;
+        };
+        let (start, moved, last) = match self.hover {
+            Some((p, s, m, l)) if p == *part => (s, m + ((x - l.0) * aspect).hypot(y - l.1), l),
+            _ => (now, 0.0, (x, y)),
+        };
+        self.hover = Some((*part, start, moved, (x, y)));
+        let _ = last;
+        if now.duration_since(start).as_secs_f32() < t.dwell || moved < 0.04 || self.touch_at.elapsed().as_secs_f32() < t.cooldown {
+            return;
+        }
+        let names = match part {
+            0 => t.head.clone(),
+            1 => t.hand.clone(),
+            _ => t.shoulder.clone(),
+        };
+        self.touch_at = now;
+        self.hover = None;
+        if let Some(name) = self.pick(1000 + *part, &names) {
+            self.set_pose(name);
+        }
     }
 
     fn focus(&mut self, f: dbus::Focus) {
@@ -518,8 +569,12 @@ impl App {
         if self.window.as_ref() == Some(&window) {
             return;
         }
-        let (key, names) = self.cfg.rule_for(&window.0, &window.1);
-        let names = names.to_vec();
+        let (mut key, names) = self.cfg.rule_for(&window.0, &window.1);
+        let mut names = names.to_vec();
+        if let Some((i, z)) = self.zone() {
+            key = 2000 + i;
+            names = z;
+        }
         self.window = Some(window);
         // switching desktops also activates a window there, which must not override the desktop pose
         if Instant::now() < self.desktop_until {
@@ -528,6 +583,19 @@ impl App {
         if let Some(name) = self.pick(key, &names) {
             self.set_pose(name);
         }
+    }
+
+    fn zone(&self) -> Option<(usize, Vec<String>)> {
+        let (x, y) = self.pointer;
+        let (w, h) = self.logical;
+        let aspect = w as f32 / h.max(1) as f32;
+        let [hx, hy] = self.gpu.renderer.project(self.anim.points()[0], aspect);
+        self.cfg.zones.iter().enumerate().find_map(|(i, z)| {
+            let inside = z.x.is_none_or(|r| (r[0]..=r[1]).contains(&x))
+                && z.y.is_none_or(|r| (r[0]..=r[1]).contains(&y))
+                && z.near_head.is_none_or(|d| ((x - hx) * aspect).hypot(y - hy) < d);
+            (inside && (z.x.is_some() || z.y.is_some() || z.near_head.is_some())).then(|| (i, z.pose.names().to_vec()))
+        })
     }
 
     fn desktop(&mut self, index: i32, from: i32, count: i32, name: &str) {
@@ -581,6 +649,16 @@ impl App {
                 names[i].clone()
             }
         })
+    }
+
+    fn play(&mut self, name: &str) {
+        if name == "@spin" {
+            self.desktop_until = Instant::now() + Duration::from_millis(900);
+            self.anim.spin(1.0);
+        } else if self.anim.has_pose(name) {
+            self.pose_name.clear();
+            self.set_pose(name.to_string());
+        }
     }
 
     fn set_pose(&mut self, name: String) {
@@ -652,6 +730,18 @@ impl App {
         }
         if let Some(o) = s.order {
             self.cfg.order = o;
+        }
+        if let Some(t) = s.touch {
+            self.cfg.touch.enabled = t;
+        }
+        if let Some(p) = s.play {
+            if p.n != self.play_n {
+                // the first read after a start only records the counter
+                if self.play_n >= 0 {
+                    self.play(&p.pose);
+                }
+                self.play_n = p.n;
+            }
         }
         if let Some(f) = s.idle_fps {
             self.cfg.idle_fps = f.clamp(1, 60);
