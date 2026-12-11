@@ -15,6 +15,9 @@ pub struct Settings {
     pub idle_fps: Option<u32>,
     pub model: Option<String>,
     pub touch: Option<bool>,
+    // a pose to stay in; automatic changes are ignored while it is set
+    pub hold: Option<String>,
+    pub fix_camera: Option<bool>,
     pub play: Option<Play>,
 }
 

@@ -68,6 +68,7 @@ pub struct Anim {
     cam_vel: Cell<[f32; 5]>,
     cam_at: Cell<Instant>,
     cam_busy: Cell<bool>,
+    pub fixed_cam: bool,
     shots: HashMap<String, Vec<Kind>>,
     shot: Cell<Option<(Instant, Kind, f32)>>,
     shot_prev: Cell<(Instant, [f32; 7])>,
@@ -250,6 +251,7 @@ impl Anim {
             cam_vel: Cell::new([0.0; 5]),
             cam_at: Cell::new(ago),
             cam_busy: Cell::new(false),
+            fixed_cam: false,
             shots,
             shot: Cell::new(None),
             shot_prev: Cell::new((ago, [0.0; 7])),
@@ -608,6 +610,10 @@ impl Anim {
     // the camera follows the pose's framing with a critically damped spring, so it never jumps
     // and always settles back on the goal; the turn only adds a temporary offset on top
     pub fn camera(&self, now: Instant) -> Cam {
+        if self.fixed_cam {
+            self.cam_busy.set(false);
+            return Cam::default();
+        }
         let dt = (now - self.cam_at.replace(now)).as_secs_f32().clamp(0.0, 0.1);
         let mut g = self.cam_goal.get();
         let (until, h) = self.hold.get();

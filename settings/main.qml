@@ -22,6 +22,8 @@ Kirigami.ApplicationWindow {
         idle_fps: 10,
         model: "",
         touch: true,
+        hold: "",
+        fix_camera: false,
         play: { pose: "", n: 0 }
     })
     property var poseNames: []
@@ -408,6 +410,28 @@ Kirigami.ApplicationWindow {
                         text: "React to the cursor resting on her"
                         checked: win.s.touch
                         onToggled: { win.s.touch = checked; win.touch(); }
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+
+                    QQC2.Label {
+                        text: "Stay in pose"
+                        height: holdBox.height
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    QQC2.ComboBox {
+                        id: holdBox
+                        model: ["off"].concat(win.poseNames)
+                        currentIndex: Math.max(0, win.poseNames.indexOf(win.s.hold) + 1)
+                        onActivated: { win.s.hold = currentIndex > 0 ? currentText : ""; win.touch(); }
+                    }
+                    QQC2.Switch {
+                        text: "Fixed camera"
+                        checked: win.s.fix_camera
+                        onToggled: { win.s.fix_camera = checked; win.touch(); }
                     }
                 }
 

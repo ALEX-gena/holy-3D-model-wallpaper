@@ -78,6 +78,7 @@ struct App {
     hover: Option<(usize, Instant, f32, (f32, f32))>,
     touch_at: Instant,
     play_n: i64,
+    hold: String,
     special_at: Instant,
     special_last: String,
     recent: Vec<String>,
@@ -195,6 +196,7 @@ fn main() -> Result<()> {
         hover: None,
         touch_at: Instant::now() - Duration::from_secs(60),
         play_n: -1,
+        hold: String::new(),
         special_at: Instant::now(),
         special_last: String::new(),
         recent: Vec::new(),
@@ -537,7 +539,7 @@ impl App {
     // stroking: the cursor stays on one part for a moment and keeps moving there
     fn touch(&mut self, x: f32, y: f32, aspect: f32) {
         let t = &self.cfg.touch;
-        if !t.enabled || self.fullscreen {
+        if !t.enabled || self.fullscreen || !self.hold.is_empty() {
             return;
         }
         let pts = self.anim.points();
@@ -588,7 +590,7 @@ impl App {
         }
         self.window = Some(window);
         // switching desktops also activates a window there, which must not override the desktop pose
-        if Instant::now() < self.desktop_until {
+        if Instant::now() < self.desktop_until || !self.hold.is_empty() {
             return;
         }
         if let Some(name) = self.pick(key, &names) {
@@ -610,6 +612,9 @@ impl App {
     }
 
     fn desktop(&mut self, index: i32, from: i32, count: i32, name: &str) {
+        if !self.hold.is_empty() {
+            return;
+        }
         let mut dir = (index - from).signum();
         // wrapping around the ends is still one step
         if count > 2 && (index - from).abs() == count - 1 {
@@ -762,6 +767,18 @@ impl App {
                 }
                 self.play_n = p.n;
             }
+        }
+        if let Some(h) = s.hold {
+            if h != self.hold {
+                self.hold = h;
+                if !self.hold.is_empty() {
+                    let name = self.hold.clone();
+                    self.play(&name);
+                }
+            }
+        }
+        if let Some(c) = s.fix_camera {
+            self.anim.fixed_cam = c;
         }
         if let Some(f) = s.idle_fps {
             self.cfg.idle_fps = f.clamp(1, 60);
