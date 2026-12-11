@@ -63,6 +63,7 @@ struct App {
     gpu: Gpu,
     cfg: config::Config,
     anim: anim::Anim,
+    head: glam::Vec3,
     mats: Vec<glam::Mat4>,
     pose_name: String,
     window: Option<(String, String)>,
@@ -171,6 +172,7 @@ fn main() -> Result<()> {
         rng: Rng::new(),
         cfg,
         anim,
+        head: model.bones.iter().find(|b| b.name == "頭").map(|b| glam::Vec3::from(b.pos)).unwrap_or_default(),
         mats: Vec::new(),
         size: (0, 0),
         logical: (0, 0),
@@ -191,8 +193,8 @@ fn main() -> Result<()> {
     event_loop
         .handle()
         .insert_source(rx, |ev, _, app| {
-            if let channel::Event::Msg(f) = ev {
-                app.focus(f);
+            if let channel::Event::Msg(e) = ev {
+                app.event(e);
             }
         })
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -363,6 +365,15 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
         anim.go(name, &cur);
     }
     let mut mats = Vec::new();
+    if let Ok(v) = std::env::var("LOOK") {
+        let v: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if let [x, y] = v[..] {
+            anim.look_at(x, y);
+            for i in 0..30 {
+                anim.update(t0 + Duration::from_secs_f32(secs - 3.0 + i as f32 * 0.1), &mut mats);
+            }
+        }
+    }
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);
     renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
@@ -437,6 +448,25 @@ impl Rng {
 }
 
 impl App {
+    fn event(&mut self, e: dbus::Event) {
+        match e {
+            dbus::Event::Focus(f) => self.focus(f),
+            dbus::Event::Cursor(x, y) => self.cursor(x as f32, y as f32),
+            dbus::Event::Desktop { .. } => {}
+        }
+    }
+
+    fn cursor(&mut self, x: f32, y: f32) {
+        let (w, h) = self.logical;
+        if h == 0 {
+            return;
+        }
+        let aspect = w as f32 / h as f32;
+        let [hx, hy] = self.gpu.renderer.project(self.head, aspect);
+        let reach = self.cfg.look.reach.max(0.05);
+        self.anim.look_at((x - hx) * aspect / reach, (y - hy) / reach);
+    }
+
     fn focus(&mut self, f: dbus::Focus) {
         self.fullscreen = f.fullscreen;
         let window = (f.class, f.title);

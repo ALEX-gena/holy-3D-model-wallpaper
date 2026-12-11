@@ -9,19 +9,34 @@ pub struct Focus {
     pub fullscreen: bool,
 }
 
-const SCRIPT: &str = include_str!("../kwin/focus.js");
+pub enum Event {
+    Focus(Focus),
+    // fractions of the whole screen area, from the top left
+    Cursor(f64, f64),
+    Desktop { index: i32, from: i32, count: i32, name: String },
+}
+
+const SCRIPT: &str = include_str!("../kwin/focus.qml");
 const SCRIPT_NAME: &str = "holy-focus";
 
-struct Service(Sender<Focus>);
+struct Service(Sender<Event>);
 
 #[zbus::interface(name = "org.holy.Wallpaper")]
 impl Service {
     fn focus(&self, class: String, title: String, fullscreen: bool) {
-        let _ = self.0.send(Focus { class, title, fullscreen });
+        let _ = self.0.send(Event::Focus(Focus { class, title, fullscreen }));
+    }
+
+    fn cursor(&self, x: f64, y: f64) {
+        let _ = self.0.send(Event::Cursor(x, y));
+    }
+
+    fn desktop(&self, index: i32, from: i32, count: i32, name: String) {
+        let _ = self.0.send(Event::Desktop { index, from, count, name });
     }
 }
 
-pub fn spawn(tx: Sender<Focus>) -> Result<()> {
+pub fn spawn(tx: Sender<Event>) -> Result<()> {
     let conn = zbus::block_on(
         zbus::connection::Builder::session()
             .name("org.holy.Wallpaper")
@@ -42,13 +57,13 @@ pub fn spawn(tx: Sender<Focus>) -> Result<()> {
 // the script lives in the binary and is handed to KWin through a file in the runtime dir
 async fn load_script(conn: &zbus::Connection) -> Result<()> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let path = dir.join("holy-wallpaper-focus.js");
+    let path = dir.join("holy-wallpaper-focus.qml");
     std::fs::write(&path, SCRIPT)?;
 
     let scripting = zbus::Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await?;
     let _ = scripting.call_method("unloadScript", &(SCRIPT_NAME,)).await;
     let id: i32 = scripting
-        .call_method("loadScript", &(path.to_string_lossy().as_ref(), SCRIPT_NAME))
+        .call_method("loadDeclarativeScript", &(path.to_string_lossy().as_ref(), SCRIPT_NAME))
         .await?
         .body()
         .deserialize()?;
