@@ -66,7 +66,7 @@ fn vs(v: VsIn) -> VsOut {
 }
 
 const KEY_COLOR = vec3<f32>(1.0, 0.97, 0.93);
-const RIM_COLOR = vec3<f32>(0.62, 0.72, 1.0);
+const RIM_BACK = vec3<f32>(0.40, 0.52, 0.85);
 
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
@@ -132,9 +132,13 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
         col += KEY_COLOR * hl * pow(ndh, 6.0) * 0.9;
     }
 
-    // thin rim on the lit side
-    let fres = pow(1.0 - ndv, 3.0);
-    col += RIM_COLOR * fres * clamp(ndl + 0.5, 0.0, 1.0) * 0.28;
+    // key colored rim where light arrives, cool ambient where it does not
+    let mid = g.tune.z;
+    let rim = smoothstep(mid - g.tune.w, mid + g.tune.w, 1.0 - ndv);
+    let side = smoothstep(-0.2, 0.3, ndl);
+    let rim_col = mix(RIM_BACK, KEY_COLOR, side);
+    let rim_amt = g.tune.y * mix(1.0, g.look.x, m.params.w) * 0.28;
+    col += rim_col * rim * mix(0.5, 1.0, side) * rim_amt;
 
     return vec4<f32>(col, 1.0);
 }

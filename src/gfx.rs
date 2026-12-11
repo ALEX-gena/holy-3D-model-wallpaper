@@ -46,7 +46,7 @@ struct Globals {
 struct MatUniform {
     diffuse: [f32; 4],
     ambient: [f32; 4],
-    // has normal map, has rmo map, kind, unused
+    // has normal map, has rmo map, kind, is face
     params: [f32; 4],
     // outline color and size
     edge: [f32; 4],
@@ -484,7 +484,7 @@ impl Renderer {
                 contents: bytemuck::bytes_of(&MatUniform {
                     diffuse: m.diffuse,
                     ambient: [m.ambient[0], m.ambient[1], m.ambient[2], 1.0],
-                    params: [normal.is_some() as u32 as f32, rmo.is_some() as u32 as f32, kind(&m.name), 0.0],
+                    params: [normal.is_some() as u32 as f32, rmo.is_some() as u32 as f32, kind(&m.name), m.name.to_lowercase().starts_with("face") as u32 as f32],
                     edge: [m.edge_color[0], m.edge_color[1], m.edge_color[2], m.edge_size],
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
