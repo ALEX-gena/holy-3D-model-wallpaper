@@ -118,6 +118,10 @@ pub struct Renderer {
     skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
     vertices: wgpu::Buffer,
+    base: Vec<GpuVertex>,
+    morphs: Vec<Vec<(u32, [f32; 3])>>,
+    weights: Vec<f32>,
+    moved: Vec<u32>,
     indices: wgpu::Buffer,
     draws: Vec<Draw>,
     targets: Option<Targets>,
@@ -258,8 +262,9 @@ impl Renderer {
         let vertices = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&verts),
-            usage: wgpu::BufferUsages::VERTEX,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         });
+        let morphs = flatten_morphs(&model.morphs);
         let indices = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&model.indices),
@@ -358,10 +363,60 @@ impl Renderer {
 
         Ok(Self {
             device, queue, format, pipe_cull, pipe_both, pipe_edge, globals, skin, globals_bind,
-            vertices, indices, draws, targets: None, samples,
+            vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
+            indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
         })
+    }
+
+    pub fn set_morphs(&mut self, w: &[f32]) {
+        if w.len() != self.weights.len() || w.iter().zip(&self.weights).all(|(a, b)| (a - b).abs() < 1e-3) {
+            return;
+        }
+        self.weights.copy_from_slice(w);
+
+        let mut delta: std::collections::HashMap<u32, [f32; 3]> = std::collections::HashMap::new();
+        for (m, &wt) in self.morphs.iter().zip(&self.weights) {
+            if wt == 0.0 {
+                continue;
+            }
+            for &(v, d) in m {
+                let e = delta.entry(v).or_default();
+                for k in 0..3 {
+                    e[k] += d[k] * wt;
+                }
+            }
+        }
+
+        // vertices that moved last time have to be reset even if no morph touches them now
+        let mut touched: Vec<u32> = delta.keys().copied().chain(self.moved.drain(..)).collect();
+        touched.sort_unstable();
+        touched.dedup();
+
+        let mut cur: Vec<GpuVertex> = Vec::with_capacity(touched.len());
+        for &v in &touched {
+            let mut g = self.base[v as usize];
+            if let Some(d) = delta.get(&v) {
+                for k in 0..3 {
+                    g.pos[k] += d[k];
+                }
+            }
+            cur.push(g);
+        }
+
+        // contiguous runs go out as one write each
+        let size = std::mem::size_of::<GpuVertex>() as u64;
+        let mut i = 0;
+        while i < touched.len() {
+            let mut j = i + 1;
+            while j < touched.len() && touched[j] == touched[j - 1] + 1 {
+                j += 1;
+            }
+            self.queue.write_buffer(&self.vertices, touched[i] as u64 * size, bytemuck::cast_slice(&cur[i..j]));
+            i = j;
+        }
+        self.moved = delta.into_keys().collect();
     }
 
     pub fn set_skin(&self, mats: &[glam::Mat4]) {
@@ -509,4 +564,22 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaI
             &data,
         )
         .create_view(&Default::default())
+}
+
+fn flatten_morphs(morphs: &[pmx::Morph]) -> Vec<Vec<(u32, [f32; 3])>> {
+    let mut out: Vec<Vec<(u32, [f32; 3])>> = vec![Vec::new(); morphs.len()];
+    for (i, m) in morphs.iter().enumerate() {
+        match &m.kind {
+            pmx::MorphKind::Vertex(v) => out[i] = v.clone(),
+            pmx::MorphKind::Group(g) => {
+                for &(j, w) in g {
+                    if let Some(pmx::Morph { kind: pmx::MorphKind::Vertex(v), .. }) = morphs.get(j as usize) {
+                        out[i].extend(v.iter().map(|&(vi, d)| (vi, [d[0] * w, d[1] * w, d[2] * w])));
+                    }
+                }
+            }
+            pmx::MorphKind::Other => {}
+        }
+    }
+    out
 }
