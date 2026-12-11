@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::time::Instant;
@@ -29,6 +30,13 @@ pub struct Anim {
     center: Option<usize>,
     arm_l: Option<usize>,
     arm_r: Option<usize>,
+    eyes: Option<usize>,
+    neck: Option<usize>,
+    look: crate::config::Look,
+    look_target: Cell<[f32; 2]>,
+    // eye x, eye y, head x, head y
+    look_cur: Cell<[f32; 4]>,
+    look_at: Cell<Instant>,
 }
 
 fn euler(d: [f32; 3]) -> Quat {
@@ -88,6 +96,12 @@ impl Anim {
             center: skel.find("センター"),
             arm_l: skel.find("左腕"),
             arm_r: skel.find("右腕"),
+            eyes: skel.find("両目"),
+            neck: skel.find("首"),
+            look: cfg.look,
+            look_target: Cell::new([0.0; 2]),
+            look_cur: Cell::new([0.0; 4]),
+            look_at: Cell::new(now),
             skel,
             poses,
             from: to.clone(),
@@ -178,8 +192,43 @@ impl Anim {
             pose.pos[i] = Vec3::new(0.0, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
         }
 
+        let looking = self.apply_look(&mut pose, now);
+
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || self.blink_at(now) > 0.0
+        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || self.blink_at(now) > 0.0 || looking
+    }
+
+    // x and y are -1..1, positive to the right and downwards
+    pub fn look_at(&self, x: f32, y: f32) {
+        self.look_target.set([x.clamp(-1.0, 1.0), y.clamp(-1.0, 1.0)]);
+    }
+
+    fn apply_look(&self, pose: &mut Pose, now: Instant) -> bool {
+        let l = &self.look;
+        if !l.enabled {
+            return false;
+        }
+        let dt = (now - self.look_at.replace(now)).as_secs_f32().clamp(0.0, 0.25);
+        let t = self.look_target.get();
+        let mut c = self.look_cur.get();
+        let ke = 1.0 - (-l.eye_speed * dt).exp();
+        let kh = 1.0 - (-l.head_speed * dt).exp();
+        for i in 0..2 {
+            c[i] += (t[i] - c[i]) * ke;
+            c[2 + i] += (t[i] - c[2 + i]) * kh;
+        }
+        self.look_cur.set(c);
+
+        // pitch is negative when nodding down
+        let rot = |p: &mut Pose, bone: Option<usize>, lim: [f32; 2], x: f32, y: f32| {
+            if let Some(i) = bone {
+                p.rot[i] *= euler([-y * lim[1], -x * lim[0], 0.0]);
+            }
+        };
+        rot(pose, self.eyes, l.eye, c[0], c[1]);
+        rot(pose, self.head, l.head, c[2], c[3]);
+        rot(pose, self.neck, l.neck, c[2], c[3]);
+        (0..2).any(|i| (t[i] - c[i]).abs() > 0.004 || (t[i] - c[2 + i]).abs() > 0.004)
     }
 
     pub fn current(&self, now: Instant) -> Pose {

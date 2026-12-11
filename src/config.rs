@@ -19,11 +19,33 @@ pub struct Config {
     pub order: Order,
     pub base: Option<String>,
     #[serde(default)]
+    pub look: Look,
+    #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(default)]
+pub struct Look {
+    pub enabled: bool,
+    // distance from the head, in screen heights, at which the limits are reached
+    pub reach: f32,
+    pub eye_speed: f32,
+    pub head_speed: f32,
+    // maximum yaw and pitch in degrees
+    pub eye: [f32; 2],
+    pub head: [f32; 2],
+    pub neck: [f32; 2],
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look { enabled: true, reach: 0.6, eye_speed: 14.0, head_speed: 5.0, eye: [14.0, 9.0], head: [22.0, 12.0], neck: [8.0, 4.0] }
+    }
 }
 
 #[derive(Deserialize)]
