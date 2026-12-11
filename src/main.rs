@@ -256,8 +256,9 @@ fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, d
     .context("no adapter")?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
 
-    let format = surface
-        .get_capabilities(&adapter)
+    let caps = surface.get_capabilities(&adapter);
+    eprintln!("surface formats {:?} alpha {:?}", caps.formats, caps.alpha_modes);
+    let format = caps
         .formats
         .into_iter()
         .find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb))
