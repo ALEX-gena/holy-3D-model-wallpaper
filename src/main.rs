@@ -146,7 +146,7 @@ fn info(path: &str) -> Result<()> {
     println!("{}: {} verts, {} tris, {} textures, {} materials, {} bones",
         m.name, m.vertices.len(), m.indices.len() / 3, m.textures.len(), m.materials.len(), m.bones.len());
     for mat in &m.materials {
-        println!("  {} idx={} tex={} toon={}", mat.name, mat.index_count, mat.texture,
+        println!("  {} idx={} tex={} edge={}/{:.2} {:?} toon={}", mat.name, mat.index_count, mat.texture, mat.flags & 0x10 != 0, mat.edge_size, mat.edge_color,
             match mat.toon { pmx::Toon::Texture(i) => format!("tex{i}"), pmx::Toon::Shared(i) => format!("shared{i}") });
     }
     let dir = std::path::Path::new(path).parent().unwrap();
