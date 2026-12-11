@@ -696,18 +696,8 @@ impl Anim {
         self.pose(now)
     }
 
-    pub fn skeleton(&self) -> &Skeleton {
-        &self.skel
-    }
-
     pub fn has_pose(&self, name: &str) -> bool {
         self.poses.contains_key(name)
     }
 
-    pub fn snap(&mut self, name: &str) {
-        if let Some(p) = self.poses.get(name) {
-            self.from = p.clone();
-            self.to = p.clone();
-        }
-    }
 }

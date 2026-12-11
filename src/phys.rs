@@ -125,12 +125,6 @@ impl Phys {
         Phys { nodes, g: Vec::new(), head, scale }
     }
 
-    pub fn reset(&mut self) {
-        for nd in &mut self.nodes {
-            nd.ready = false;
-        }
-    }
-
     // returns true while the cloth and hair are still swinging
     pub fn step(&mut self, skel: &Skeleton, pose: &mut Pose, dt: f32, cfg: &PhysCfg, flare: f32) -> bool {
         if !cfg.enabled || self.nodes.is_empty() {
