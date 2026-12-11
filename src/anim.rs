@@ -47,17 +47,23 @@ impl Anim {
         let n = skel.len();
         let mut poses = HashMap::new();
         let mut faces = HashMap::new();
+        let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
             let mut f = vec![0.0; morphs.len()];
-            for (morph, w) in &def.face {
+            // a pose only lists what differs from the base pose
+            let mut bones = base.map(|b| b.bones.clone()).unwrap_or_default();
+            bones.extend(def.bones.iter().map(|(k, v)| (k.clone(), *v)));
+            let mut face = base.map(|b| b.face.clone()).unwrap_or_default();
+            face.extend(def.face.iter().map(|(k, v)| (k.clone(), *v)));
+            for (morph, w) in &face {
                 match morphs.iter().position(|m| m.name == *morph) {
                     Some(i) => f[i] = *w,
                     None => eprintln!("pose {name}: unknown morph {morph}"),
                 }
             }
             faces.insert(name.clone(), f);
-            for (bone, deg) in &def.bones {
+            for (bone, deg) in &bones {
                 match skel.find(bone) {
                     Some(i) => p.rot[i] = euler(*deg),
                     None => eprintln!("pose {name}: unknown bone {bone}"),

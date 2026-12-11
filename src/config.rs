@@ -17,6 +17,7 @@ pub struct Config {
     pub default: Poses,
     #[serde(default)]
     pub order: Order,
+    pub base: Option<String>,
     #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
