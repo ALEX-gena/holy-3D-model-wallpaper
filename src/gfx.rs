@@ -22,6 +22,7 @@ struct GpuVertex {
     weights: [f32; 4],
     tangent: [f32; 3],
     bitangent: [f32; 3],
+    edge: f32,
 }
 
 #[repr(C)]
@@ -184,7 +185,7 @@ impl Renderer {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3, 7 => Float32],
                     })],
                 },
                 primitive: wgpu::PrimitiveState {
@@ -248,6 +249,7 @@ impl Renderer {
                 weights: v.weights,
                 tangent,
                 bitangent,
+                edge: v.edge,
             })
             .collect();
         let vertices = device.create_buffer_init(&BufferInitDescriptor {
@@ -385,7 +387,7 @@ impl Renderer {
             view_proj: (proj * view).to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
-            viewport: [size.0 as f32, size.1 as f32, 0.0022 * size.1 as f32, 0.0],
+            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 

@@ -30,6 +30,7 @@ struct VsIn {
     @location(4) weights: vec4<f32>,
     @location(5) tangent: vec3<f32>,
     @location(6) bitangent: vec3<f32>,
+    @location(7) edge: f32,
 }
 
 struct VsOut {
@@ -150,7 +151,7 @@ fn vs_edge(v: VsIn) -> EdgeOut {
     var clip = g.view_proj * p;
     let cn = (g.view_proj * vec4<f32>(nw, 0.0)).xy * g.viewport.xy;
     if length(cn) > 1e-6 {
-        let px = g.viewport.z * m.edge.w;
+        let px = g.viewport.z * m.edge.w * v.edge;
         clip = vec4<f32>(clip.xy + normalize(cn) / g.viewport.xy * 2.0 * px * clip.w, clip.zw);
     }
     o.clip = clip;
