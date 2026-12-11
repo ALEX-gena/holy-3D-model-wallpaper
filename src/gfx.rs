@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use bytemuck::{Pod, Zeroable};
@@ -19,6 +20,8 @@ struct GpuVertex {
     uv: [f32; 2],
     bones: [u32; 4],
     weights: [f32; 4],
+    tangent: [f32; 3],
+    bitangent: [f32; 3],
 }
 
 #[repr(C)]
@@ -26,6 +29,7 @@ struct GpuVertex {
 struct Globals {
     view_proj: [[f32; 4]; 4],
     light: [f32; 4],
+    eye: [f32; 4],
 }
 
 #[repr(C)]
@@ -33,6 +37,56 @@ struct Globals {
 struct MatUniform {
     diffuse: [f32; 4],
     ambient: [f32; 4],
+    // has normal map, has rmo map, kind, unused
+    params: [f32; 4],
+}
+
+// how a material is shaded, picked from its name
+fn kind(name: &str) -> f32 {
+    let n = name.to_lowercase();
+    if n.starts_with("face") || n.contains("skin") {
+        1.0
+    } else if n.starts_with("hair") {
+        2.0
+    } else if ["eye", "brow", "lash", "emotion", "teeth", "tongue"].iter().any(|k| n.contains(k)) {
+        3.0
+    } else {
+        0.0
+    }
+}
+
+fn tangents(model: &pmx::Model) -> Vec<([f32; 3], [f32; 3])> {
+    let n = model.vertices.len();
+    let mut t = vec![Vec3::ZERO; n];
+    let mut b = vec![Vec3::ZERO; n];
+    for tri in model.indices.chunks_exact(3) {
+        let [i0, i1, i2] = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+        let (v0, v1, v2) = (&model.vertices[i0], &model.vertices[i1], &model.vertices[i2]);
+        let (p0, p1, p2) = (Vec3::from(v0.pos), Vec3::from(v1.pos), Vec3::from(v2.pos));
+        let (e1, e2) = (p1 - p0, p2 - p0);
+        let (du1, dv1) = (v1.uv[0] - v0.uv[0], v1.uv[1] - v0.uv[1]);
+        let (du2, dv2) = (v2.uv[0] - v0.uv[0], v2.uv[1] - v0.uv[1]);
+        let det = du1 * dv2 - du2 * dv1;
+        if det.abs() < 1e-12 {
+            continue;
+        }
+        let r = 1.0 / det;
+        let tan = (e1 * dv2 - e2 * dv1) * r;
+        // PMX v runs downward, normal maps are authored with v up
+        let bit = -(e2 * du1 - e1 * du2) * r;
+        for i in [i0, i1, i2] {
+            t[i] += tan;
+            b[i] += bit;
+        }
+    }
+    (0..n)
+        .map(|i| {
+            let nrm = Vec3::from(model.vertices[i].normal);
+            let tan = (t[i] - nrm * nrm.dot(t[i])).normalize_or_zero();
+            let bit = (b[i] - nrm * nrm.dot(b[i]) - tan * tan.dot(b[i])).normalize_or_zero();
+            (tan.into(), bit.into())
+        })
+        .collect()
 }
 
 struct Draw {
@@ -102,6 +156,9 @@ impl Renderer {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
+                texture_entry(3),
+                texture_entry(4),
+                texture_entry(5),
             ],
         });
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -121,7 +178,7 @@ impl Renderer {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3],
                     })],
                 },
                 primitive: wgpu::PrimitiveState {
@@ -171,15 +228,19 @@ impl Renderer {
             ],
         });
 
+        let tb = tangents(model);
         let verts: Vec<GpuVertex> = model
             .vertices
             .iter()
-            .map(|v| GpuVertex {
+            .zip(&tb)
+            .map(|(v, &(tangent, bitangent))| GpuVertex {
                 pos: v.pos,
                 normal: v.normal,
                 uv: v.uv,
                 bones: v.bones.map(|b| b.clamp(0, MAX_BONES as i32 - 1) as u32),
                 weights: v.weights,
+                tangent,
+                bitangent,
             })
             .collect();
         let vertices = device.create_buffer_init(&BufferInitDescriptor {
@@ -203,43 +264,67 @@ impl Renderer {
             ..Default::default()
         });
 
-        let white = upload_texture(&device, &queue, &image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])));
-        let mut cache: Vec<Option<wgpu::TextureView>> = vec![None; model.textures.len()];
+        let flat = |c: [u8; 4], srgb| upload_texture(&device, &queue, &image::RgbaImage::from_pixel(1, 1, image::Rgba(c)), srgb);
+        let white = flat([255; 4], true);
+        let flat_normal = flat([128, 128, 255, 255], false);
+        // roughness, metallic, occlusion
+        let flat_rmo = flat([160, 0, 255, 255], false);
+        let black = flat([0, 0, 0, 255], false);
+
+        let mut cache: HashMap<(PathBuf, bool), wgpu::TextureView> = HashMap::new();
+        let mut load = |path: Option<PathBuf>, srgb: bool| -> Option<wgpu::TextureView> {
+            let path = path?;
+            if let Some(v) = cache.get(&(path.clone(), srgb)) {
+                return Some(v.clone());
+            }
+            match image::open(&path) {
+                Ok(img) => {
+                    let v = upload_texture(&device, &queue, &img.to_rgba8(), srgb);
+                    cache.insert((path, srgb), v.clone());
+                    Some(v)
+                }
+                Err(e) => {
+                    eprintln!("texture {}: {e}", path.display());
+                    None
+                }
+            }
+        };
 
         let mut draws = Vec::new();
         let mut first = 0;
         for m in &model.materials {
-            let view = if m.texture >= 0 {
-                let i = m.texture as usize;
-                if cache[i].is_none() {
-                    cache[i] = Some(match tex::find(dir, &model.textures[i]).and_then(|p| Ok(image::open(p)?)) {
-                        Ok(img) => upload_texture(&device, &queue, &img.to_rgba8()),
-                        Err(e) => {
-                            eprintln!("texture {}: {e}", model.textures[i]);
-                            white.clone()
-                        }
-                    });
-                }
-                cache[i].clone().unwrap()
-            } else {
-                white.clone()
-            };
+            let name = (m.texture >= 0).then(|| model.textures[m.texture as usize].as_str());
+            let base_path = name.and_then(|n| tex::find(dir, n).ok());
+            let comp = name.map(|n| tex::companions(dir, n)).unwrap_or_default();
+
+            let base = load(base_path, true);
+            let normal = load(comp.normal, false);
+            let rmo = load(comp.rmo, false);
+            let spec = load(comp.spec, false);
 
             let uniform = device.create_buffer_init(&BufferInitDescriptor {
                 label: None,
                 contents: bytemuck::bytes_of(&MatUniform {
                     diffuse: m.diffuse,
                     ambient: [m.ambient[0], m.ambient[1], m.ambient[2], 1.0],
+                    params: [normal.is_some() as u32 as f32, rmo.is_some() as u32 as f32, kind(&m.name), 0.0],
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
+            let base = base.unwrap_or_else(|| white.clone());
+            let normal = normal.unwrap_or_else(|| flat_normal.clone());
+            let rmo = rmo.unwrap_or_else(|| flat_rmo.clone());
+            let spec = spec.unwrap_or_else(|| black.clone());
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: None,
                 layout: &mat_layout,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: uniform.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&view) },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&base) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&sampler) },
+                    wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&normal) },
+                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&rmo) },
+                    wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&spec) },
                 ],
             });
             draws.push(Draw { bind, first, count: m.index_count, double_sided: m.flags & 1 != 0 });
@@ -285,6 +370,7 @@ impl Renderer {
         let g = Globals {
             view_proj: (proj * view).to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
+            eye: [eye.x, eye.y, eye.z, 0.0],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
@@ -337,6 +423,19 @@ impl Renderer {
     }
 }
 
+fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -350,7 +449,7 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
     }
 }
 
-fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaImage) -> wgpu::TextureView {
+fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaImage, srgb: bool) -> wgpu::TextureView {
     let (w, h) = img.dimensions();
     let mut levels = vec![img.clone()];
     while levels.last().unwrap().width() > 1 || levels.last().unwrap().height() > 1 {
@@ -373,7 +472,7 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaI
                 mip_level_count: levels.len() as u32,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                format: if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm },
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
                 texture_binding_view_dimension: None,
