@@ -37,6 +37,7 @@ pub struct Anim {
     t0: Instant,
     spine: Option<usize>,
     spine2: Option<usize>,
+    hips: Option<usize>,
     head: Option<usize>,
     center: Option<usize>,
     arm_l: Option<usize>,
@@ -119,6 +120,7 @@ impl Anim {
             face_to: face,
             spine: skel.find("上半身"),
             spine2: skel.find("上半身2"),
+            hips: skel.find("下半身"),
             head: skel.find("頭"),
             center: skel.find("センター"),
             arm_l: skel.find("左腕"),
@@ -224,6 +226,16 @@ impl Anim {
         let sway = 0.8 * (t * TAU / 4.2 + 1.0).sin();
         add(&mut pose, self.arm_l, [0.0, 0.0, sway]);
         add(&mut pose, self.arm_r, [0.0, 0.0, -sway]);
+
+        // weight slowly moves from one leg to the other, the feet stay put
+        let ws = (t * TAU / 6.5).sin();
+        add(&mut pose, self.hips, [0.0, 0.0, 2.4 * ws]);
+        add(&mut pose, self.spine, [0.0, 2.0 * (t * TAU / 9.0).sin(), -1.8 * ws]);
+        add(&mut pose, self.spine2, [0.0, 0.0, -0.9 * ws]);
+        add(&mut pose, self.head, [0.0, 0.0, 1.0 * ws]);
+        if let Some(i) = self.center {
+            pose.pos[i].x += 0.17 * ws;
+        }
 
         // damped bounce right after a switch
         let decay = (-3.0 * k).exp();
