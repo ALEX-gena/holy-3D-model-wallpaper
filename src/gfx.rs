@@ -250,9 +250,9 @@ impl Renderer {
 
         let aspect = size.0 as f32 / size.1 as f32;
         let fov = 25f32.to_radians();
-        let dist = self.height * 0.55 / (fov * 0.5).tan();
-        let eye = self.center + Vec3::new(0.0, self.height * 0.05, -dist);
-        let look = self.center + Vec3::new(0.0, self.height * 0.05, 0.0);
+        let dist = self.height * 0.62 / (fov * 0.5).tan();
+        let eye = self.center + Vec3::new(0.0, 0.0, -dist);
+        let look = self.center;
         let proj = glam::camera::lh::proj::directx::perspective(fov, aspect, dist * 0.1, dist * 3.0);
         let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::Y);
         let g = Globals {
