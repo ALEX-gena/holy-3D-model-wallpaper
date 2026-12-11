@@ -18,11 +18,19 @@ pub struct Config {
     #[serde(default)]
     pub order: Order,
     #[serde(default)]
-    pub poses: HashMap<String, HashMap<String, [f32; 3]>>,
+    pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+#[derive(Deserialize)]
+pub struct PoseDef {
+    #[serde(default)]
+    pub face: HashMap<String, f32>,
+    #[serde(flatten)]
+    pub bones: HashMap<String, [f32; 3]>,
 }
 
 #[derive(Deserialize)]

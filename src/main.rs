@@ -155,7 +155,7 @@ fn main() -> Result<()> {
     let cfg = config::Config::load()?;
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
-    let anim = anim::Anim::new(&model.bones, &cfg);
+    let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa)?;
 
     let mut app = App {
@@ -238,6 +238,16 @@ fn info(path: &str) -> Result<()> {
             println!("  b{i} {} parent={} layer={} flags={:#x} inherit={:?}", b.name, b.parent, b.layer, b.flags, b.inherit);
         }
     }
+    if std::env::var("MORPHS").is_ok() {
+        for (i, mo) in m.morphs.iter().enumerate() {
+            let k = match &mo.kind {
+                pmx::MorphKind::Vertex(v) => format!("vertex x{}", v.len()),
+                pmx::MorphKind::Group(v) => format!("group x{}", v.len()),
+                pmx::MorphKind::Other => "other".into(),
+            };
+            println!("  m{i} {} {k}", mo.name);
+        }
+    }
     let ik = m.bones.iter().filter(|b| b.ik.is_some()).count();
     println!("ik bones: {ik}");
     Ok(())
@@ -299,10 +309,11 @@ fn bench(w: u32, h: u32, frames: u32) -> Result<()> {
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, model_path.parent().unwrap(), msaa)?;
 
-    let anim = anim::Anim::new(&model.bones, &cfg);
+    let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     let mut mats = Vec::new();
     anim.update(Instant::now(), &mut mats);
     renderer.set_skin(&mats);
+    renderer.set_morphs(&anim.weights(Instant::now()));
 
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: None,
@@ -345,7 +356,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     let dir = model_path.parent().unwrap();
     let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir, cfg.msaa)?;
 
-    let mut anim = anim::Anim::new(&model.bones, &cfg);
+    let mut anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     let t0 = Instant::now();
     if let Some(name) = pose {
         let cur = anim.current(t0);
@@ -354,6 +365,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     let mut mats = Vec::new();
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);
+    renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
 
     let (w, h) = (1080u32, 1350u32);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -524,6 +536,7 @@ impl App {
         let now = Instant::now();
         let busy = self.anim.update(now, &mut self.mats);
         self.gpu.renderer.set_skin(&self.mats);
+        self.gpu.renderer.set_morphs(&self.anim.weights(now));
 
         let frame = match self.gpu.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
