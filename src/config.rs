@@ -35,7 +35,7 @@ fn default_transition() -> f32 {
 }
 
 fn default_idle_fps() -> u32 {
-    20
+    10
 }
 
 fn default_msaa() -> u32 {

@@ -1,6 +1,6 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
-idle_fps = 20
+idle_fps = 10
 default = "idle"
 
 # bone name = [x, y, z] in degrees, relative to the model's rest pose
