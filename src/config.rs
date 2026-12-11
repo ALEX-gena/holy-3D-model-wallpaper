@@ -23,6 +23,8 @@ pub struct Config {
     #[serde(default)]
     pub physics: crate::phys::PhysCfg,
     #[serde(default)]
+    pub camera: CameraCfg,
+    #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,
@@ -70,10 +72,29 @@ impl Default for CamDef {
     }
 }
 
+// pose changes start one of their camera moves with this chance, at most once per cooldown
+#[derive(Deserialize, Clone)]
+#[serde(default)]
+pub struct CameraCfg {
+    pub enabled: bool,
+    pub strength: f32,
+    pub chance: f32,
+    pub cooldown: f32,
+    pub spin: Vec<String>,
+}
+
+impl Default for CameraCfg {
+    fn default() -> Self {
+        CameraCfg { enabled: true, strength: 1.0, chance: 0.7, cooldown: 5.0, spin: vec!["counter".into()] }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct PoseDef {
     #[serde(default)]
     pub cam: CamDef,
+    #[serde(default)]
+    pub shots: Vec<String>,
     #[serde(default)]
     pub face: HashMap<String, f32>,
     // offsets in model units: the hips for weight shift, or a foot to step

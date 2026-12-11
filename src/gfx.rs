@@ -153,11 +153,13 @@ pub struct Cam {
     pub roll: f32,
     pub yaw: f32,
     pub pitch: f32,
+    // look point lifted by this fraction of her height, for face close-ups
+    pub rise: f32,
 }
 
 impl Default for Cam {
     fn default() -> Self {
-        Cam { zoom: 1.0, x: 0.0, y: 0.0, roll: 0.0, yaw: 0.0, pitch: 0.0 }
+        Cam { zoom: 1.0, x: 0.0, y: 0.0, roll: 0.0, yaw: 0.0, pitch: 0.0, rise: 0.0 }
     }
 }
 
@@ -506,7 +508,7 @@ impl Renderer {
         let half = self.height * 0.62 / (self.view.zoom * self.cam.zoom);
         let dist = half / (fov * 0.5).tan();
         let shift = Vec3::new(-(self.view.x + self.cam.x) * 2.0 * half * aspect, -(self.view.y + self.cam.y) * 2.0 * half, 0.0);
-        let look = self.center + shift;
+        let look = self.center + shift + Vec3::new(0.0, self.cam.rise * self.height, 0.0);
         let eye = look + glam::Quat::from_euler(glam::EulerRot::YXZ, self.cam.yaw, self.cam.pitch, 0.0) * Vec3::new(0.0, 0.0, -dist);
         let proj = glam::camera::lh::proj::directx::perspective(fov, aspect, dist * 0.1, dist * 3.0);
         let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::new(self.cam.roll.sin(), self.cam.roll.cos(), 0.0));

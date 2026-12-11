@@ -5,6 +5,7 @@ mod dbus;
 mod gfx;
 mod legs;
 mod phys;
+mod shot;
 mod pmx;
 mod settings;
 mod skel;
@@ -398,6 +399,9 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
             anim.look_at(x, y);
         }
     }
+    if let Ok(n) = std::env::var("SHOT") {
+        anim.play(&n);
+    }
     if std::env::var("SPIN").is_ok() {
         anim.spin(1.0);
     }
@@ -570,6 +574,7 @@ impl App {
         }
         let cur = self.anim.current(Instant::now());
         self.anim.go(&name, &cur);
+        self.anim.cue(&name);
         self.pose_name = name;
     }
 

@@ -8,6 +8,7 @@ use glam::{EulerRot, Mat4, Quat, Vec3};
 use crate::config::Config;
 use crate::gfx::Cam;
 use crate::pmx;
+use crate::shot::Kind;
 use crate::skel::{Pose, Skeleton};
 
 const KICK_LEN: f32 = 1.8;
@@ -15,6 +16,10 @@ const SPIN_LEN: f32 = 1.35;
 const CAM_SMOOTH: f32 = 0.7;
 
 // zero at both ends with a flat start and finish
+fn sm_fade(p: f32) -> f32 {
+    smoother(p)
+}
+
 fn smoother(p: f32) -> f32 {
     let p = p.clamp(0.0, 1.0);
     p * p * p * (p * (p * 6.0 - 15.0) + 10.0)
@@ -57,6 +62,12 @@ pub struct Anim {
     cam_vel: Cell<[f32; 5]>,
     cam_at: Cell<Instant>,
     cam_busy: Cell<bool>,
+    shots: HashMap<String, Vec<Kind>>,
+    shot: Cell<Option<(Instant, Kind, f32)>>,
+    shot_prev: Cell<(Instant, [f32; 7])>,
+    shot_end: Cell<Instant>,
+    cam_cfg: crate::config::CameraCfg,
+    seed: Cell<u32>,
     phys: RefCell<crate::phys::Phys>,
     legs: crate::legs::Legs,
     body: crate::body::Body,
@@ -75,6 +86,7 @@ impl Anim {
         let mut poses = HashMap::new();
         let mut faces = HashMap::new();
         let mut cams = HashMap::new();
+        let mut shots = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -98,8 +110,9 @@ impl Anim {
                     None => eprintln!("pose {name}: unknown bone {bone}"),
                 }
             }
+            shots.insert(name.clone(), def.shots.iter().filter_map(|n| Kind::parse(n).or_else(|| { eprintln!("pose {name}: unknown shot {n}"); None })).collect::<Vec<_>>());
             let c = def.cam;
-            cams.insert(name.clone(), Cam { zoom: c.zoom, x: c.x, y: c.y, roll: 0.0, yaw: c.yaw.to_radians(), pitch: c.pitch.to_radians() });
+            cams.insert(name.clone(), Cam { zoom: c.zoom, x: c.x, y: c.y, roll: 0.0, yaw: c.yaw.to_radians(), pitch: c.pitch.to_radians(), rise: 0.0 });
             faces.insert(name.clone(), f);
             for (bone, deg) in &bones {
                 match skel.find(bone) {
@@ -142,6 +155,12 @@ impl Anim {
             cam_vel: Cell::new([0.0; 5]),
             cam_at: Cell::new(ago),
             cam_busy: Cell::new(false),
+            shots,
+            shot: Cell::new(None),
+            shot_prev: Cell::new((ago, [0.0; 7])),
+            shot_end: Cell::new(ago),
+            cam_cfg: cfg.camera.clone(),
+            seed: Cell::new(0x9e3779b9 ^ (ago.elapsed().as_nanos() as u32)),
             phys: RefCell::new(phys),
             legs: crate::legs::Legs::new(&skel),
             body: crate::body::Body::new(&skel),
@@ -282,7 +301,7 @@ impl Anim {
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || self.blink_at(now) > 0.0 || looking || swinging
+        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
@@ -302,8 +321,76 @@ impl Anim {
         [speed.sqrt().min(1.0), dir * TAU * smoother(u) * 1.6, dir]
     }
 
+    fn rand(&self) -> f32 {
+        let mut x = self.seed.get();
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.seed.set(x);
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    fn shot_offset(&self, now: Instant) -> [f32; 7] {
+        let mut o = [0.0; 7];
+        if let Some((t, kind, d)) = self.shot.get() {
+            let p = (now - t).as_secs_f32() / kind.len();
+            if p < 1.0 {
+                o = kind.off(p.max(0.0), d);
+                for v in &mut o {
+                    *v *= self.cam_cfg.strength;
+                }
+            }
+        }
+        // an earlier move that was cut off fades out instead of jumping
+        let (at, prev) = self.shot_prev.get();
+        let f = 1.0 - sm_fade((now - at).as_secs_f32() / 0.7);
+        if f > 0.0 {
+            for i in 0..7 {
+                o[i] += prev[i] * f;
+            }
+        }
+        o
+    }
+
+    fn start_shot(&self, kind: Kind, now: Instant) {
+        let prev = self.shot_offset(now);
+        self.shot_prev.set((now, prev));
+        let d = if self.rand() < 0.5 { -1.0 } else { 1.0 };
+        self.shot.set(Some((now, kind, d)));
+        self.shot_end.set(now + std::time::Duration::from_secs_f32(kind.len() + 0.7));
+    }
+
+    pub fn play(&self, name: &str) {
+        if let Some(k) = Kind::parse(name) {
+            self.start_shot(k, Instant::now());
+        }
+    }
+
+    // a pose change sometimes gets one of the camera moves written for that pose
+    pub fn cue(&self, pose: &str) {
+        let now = Instant::now();
+        let c = &self.cam_cfg;
+        if !c.enabled || now < self.shot_end.get() || self.rand() > c.chance {
+            return;
+        }
+        let Some(list) = self.shots.get(pose).filter(|l| !l.is_empty()) else { return };
+        let i = (self.rand() * list.len() as f32) as usize % list.len();
+        self.start_shot(list[i], now);
+    }
+
     pub fn spin(&self, dir: f32) {
-        self.spin.set((Instant::now(), if dir < 0.0 { -1.0 } else { 1.0 }));
+        let now = Instant::now();
+        let dir = if dir < 0.0 { -1.0 } else { 1.0 };
+        self.spin.set((now, dir));
+        let c = &self.cam_cfg;
+        let list: Vec<Kind> = c.spin.iter().filter_map(|n| Kind::parse(n)).collect();
+        if c.enabled && !list.is_empty() {
+            self.start_shot(list[(self.rand() * list.len() as f32) as usize % list.len()], now);
+            // the counter move has to run against her turn
+            if let Some((t, k, _)) = self.shot.get() {
+                self.shot.set(Some((t, k, dir)));
+            }
+        }
     }
 
     // the camera follows the pose's framing with a critically damped spring, so it never jumps
@@ -326,19 +413,19 @@ impl Anim {
             val[i] = goal[i] + (d + tmp) * damp;
             off = off.max((val[i] - goal[i]).abs() + v[i].abs() * 0.1);
         }
-        c = Cam { zoom: val[0], x: val[1], y: val[2], roll: 0.0, yaw: val[3], pitch: val[4] };
+        c = Cam { zoom: val[0], x: val[1], y: val[2], roll: 0.0, yaw: val[3], pitch: val[4], rise: 0.0 };
         self.cam_cur.set(c);
         self.cam_vel.set(v);
         self.cam_busy.set(off > 0.002);
 
-        let (since, dir) = self.spin.get();
-        let p = (now - since).as_secs_f32() / SPIN_LEN;
-        if (0.0..1.0).contains(&p) {
-            let b = (p * std::f32::consts::PI).sin();
-            c.zoom *= 1.0 - 0.05 * b;
-            c.yaw += dir * 0.2 * smoother(p) * (1.0 - smoother(p)) * 4.0;
-            c.roll = dir * 0.015 * b;
-        }
+        let o = self.shot_offset(now);
+        c.yaw += o[0];
+        c.pitch += o[1];
+        c.roll += o[2];
+        c.x += o[3];
+        c.y += o[4];
+        c.rise = o[5];
+        c.zoom *= o[6].exp();
         c
     }
 
