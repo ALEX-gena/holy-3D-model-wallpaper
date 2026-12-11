@@ -61,7 +61,7 @@ WallpaperItem {
 
     function resize() {
         if (toplevel) {
-            toplevel.sendFixedSize(Qt.size(Math.round(width * dpr), Math.round(height * dpr)))
+            toplevel.sendConfigure(Qt.size(Math.round(width * dpr), Math.round(height * dpr)), [XdgToplevel.ActivatedState])
         }
     }
 
