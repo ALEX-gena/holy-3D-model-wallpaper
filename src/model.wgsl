@@ -2,6 +2,7 @@ struct Globals {
     view_proj: mat4x4<f32>,
     light: vec4<f32>,
     eye: vec4<f32>,
+    viewport: vec4<f32>,
 }
 
 struct Mat {
@@ -9,6 +10,7 @@ struct Mat {
     ambient: vec4<f32>,
     // has normal map, has rmo map, kind (0 cloth, 1 skin, 2 hair, 3 flat)
     params: vec4<f32>,
+    edge: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -127,5 +129,46 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let fres = pow(1.0 - ndv, 3.0);
     col += RIM_COLOR * fres * clamp(ndl + 0.5, 0.0, 1.0) * 0.28;
 
+    return vec4<f32>(col, 1.0);
+}
+
+struct EdgeOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+}
+
+// inverted hull pushed outward along the normal by a fixed number of pixels
+@vertex
+fn vs_edge(v: VsIn) -> EdgeOut {
+    var o: EdgeOut;
+    let sk = skin[v.bones.x] * v.weights.x
+        + skin[v.bones.y] * v.weights.y
+        + skin[v.bones.z] * v.weights.z
+        + skin[v.bones.w] * v.weights.w;
+    let p = sk * vec4<f32>(v.pos, 1.0);
+    let nw = normalize((sk * vec4<f32>(v.normal, 0.0)).xyz);
+    var clip = g.view_proj * p;
+    let cn = (g.view_proj * vec4<f32>(nw, 0.0)).xy * g.viewport.xy;
+    if length(cn) > 1e-6 {
+        let px = g.viewport.z * m.edge.w;
+        clip = vec4<f32>(clip.xy + normalize(cn) / g.viewport.xy * 2.0 * px * clip.w, clip.zw);
+    }
+    o.clip = clip;
+    o.uv = v.uv;
+    return o;
+}
+
+@fragment
+fn fs_edge(i: EdgeOut) -> @location(0) vec4<f32> {
+    let tex = textureSample(base_tex, samp, i.uv);
+    if tex.a * m.diffuse.a < 0.5 {
+        discard;
+    }
+    let base = tex.rgb * m.diffuse.rgb;
+    let tinted = max(m.edge.r, max(m.edge.g, m.edge.b)) > 0.01;
+    var col = base * 0.18;
+    if tinted {
+        col = mix(col, m.edge.rgb * 0.45, 0.6);
+    }
     return vec4<f32>(col, 1.0);
 }

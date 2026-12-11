@@ -30,6 +30,8 @@ struct Globals {
     view_proj: [[f32; 4]; 4],
     light: [f32; 4],
     eye: [f32; 4],
+    // width, height, outline width in pixels per unit of edge size
+    viewport: [f32; 4],
 }
 
 #[repr(C)]
@@ -39,6 +41,8 @@ struct MatUniform {
     ambient: [f32; 4],
     // has normal map, has rmo map, kind, unused
     params: [f32; 4],
+    // outline color and size
+    edge: [f32; 4],
 }
 
 // how a material is shaded, picked from its name
@@ -94,6 +98,7 @@ struct Draw {
     first: u32,
     count: u32,
     double_sided: bool,
+    edge: bool,
 }
 
 struct Targets {
@@ -108,6 +113,7 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     pipe_cull: wgpu::RenderPipeline,
     pipe_both: wgpu::RenderPipeline,
+    pipe_edge: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
@@ -139,7 +145,7 @@ impl Renderer {
         let mat_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
             entries: &[
-                uniform_entry(0, wgpu::ShaderStages::FRAGMENT),
+                uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -167,13 +173,13 @@ impl Renderer {
             immediate_size: 0,
         });
 
-        let make_pipe = |cull: Option<wgpu::Face>| {
+        let make_pipe = |cull: Option<wgpu::Face>, vs: &str, fs: &str| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: None,
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs"),
+                    entry_point: Some(vs),
                     compilation_options: Default::default(),
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
@@ -196,7 +202,7 @@ impl Renderer {
                 multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs"),
+                    entry_point: Some(fs),
                     compilation_options: Default::default(),
                     targets: &[Some(format.into())],
                 }),
@@ -204,8 +210,9 @@ impl Renderer {
                 cache: None,
             })
         };
-        let pipe_cull = make_pipe(Some(wgpu::Face::Back));
-        let pipe_both = make_pipe(None);
+        let pipe_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs");
+        let pipe_both = make_pipe(None, "vs", "fs");
+        let pipe_edge = make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge");
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -308,6 +315,7 @@ impl Renderer {
                     diffuse: m.diffuse,
                     ambient: [m.ambient[0], m.ambient[1], m.ambient[2], 1.0],
                     params: [normal.is_some() as u32 as f32, rmo.is_some() as u32 as f32, kind(&m.name), 0.0],
+                    edge: [m.edge_color[0], m.edge_color[1], m.edge_color[2], m.edge_size],
                 }),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
@@ -327,7 +335,13 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&spec) },
                 ],
             });
-            draws.push(Draw { bind, first, count: m.index_count, double_sided: m.flags & 1 != 0 });
+            draws.push(Draw {
+                bind,
+                first,
+                count: m.index_count,
+                double_sided: m.flags & 1 != 0,
+                edge: m.flags & 0x10 != 0 && m.edge_size > 0.0 && kind(&m.name) < 2.5,
+            });
             first += m.index_count;
         }
 
@@ -338,7 +352,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, globals, skin, globals_bind,
+            device, queue, format, pipe_cull, pipe_both, pipe_edge, globals, skin, globals_bind,
             vertices, indices, draws, targets: None,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
@@ -371,6 +385,7 @@ impl Renderer {
             view_proj: (proj * view).to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
+            viewport: [size.0 as f32, size.1 as f32, 0.0022 * size.1 as f32, 0.0],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
@@ -396,6 +411,11 @@ impl Renderer {
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
             for d in &self.draws {
                 pass.set_pipeline(if d.double_sided { &self.pipe_both } else { &self.pipe_cull });
+                pass.set_bind_group(1, &d.bind, &[]);
+                pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
+            }
+            pass.set_pipeline(&self.pipe_edge);
+            for d in self.draws.iter().filter(|d| d.edge) {
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
             }
