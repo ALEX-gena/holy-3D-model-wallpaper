@@ -69,6 +69,10 @@ fn main() -> Result<()> {
             let secs = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(5.0);
             return shot(out, pose, secs);
         }
+        Some("bench") => {
+            let n = |i: usize, d: u32| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(d);
+            return bench(n(1, 2560), n(2, 1600), n(3, 60));
+        }
         _ => {}
     }
 
@@ -205,6 +209,56 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &s
     let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir, msaa)?;
 
     Ok(Gpu { adapter, device, surface, format, renderer })
+}
+
+fn bench(w: u32, h: u32, frames: u32) -> Result<()> {
+    let cfg = config::Config::load()?;
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(desc);
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::LowPower,
+        ..Default::default()
+    }))?;
+    println!("adapter: {}", adapter.get_info().name);
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+
+    let msaa = std::env::var("MSAA").ok().and_then(|v| v.parse().ok()).unwrap_or(cfg.msaa);
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let model_path = cfg.model_path();
+    let model = pmx::load(&std::fs::read(&model_path)?)?;
+    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, model_path.parent().unwrap(), msaa)?;
+
+    let anim = anim::Anim::new(&model.bones, &cfg);
+    let mut mats = Vec::new();
+    anim.update(Instant::now(), &mut mats);
+    renderer.set_skin(&mats);
+
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    let view = tex.create_view(&Default::default());
+    let clear = wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 };
+    for _ in 0..5 {
+        renderer.draw(&view, (w, h), clear);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+    }
+    let t = Instant::now();
+    for _ in 0..frames {
+        renderer.draw(&view, (w, h), clear);
+        device.poll(wgpu::PollType::wait_indefinitely())?;
+    }
+    let ms = t.elapsed().as_secs_f64() * 1000.0 / frames as f64;
+    println!("{w}x{h} msaa={msaa}: {ms:.2} ms/frame ({:.0} fps max)", 1000.0 / ms);
+    Ok(())
 }
 
 fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {

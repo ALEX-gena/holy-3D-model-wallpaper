@@ -103,7 +103,7 @@ struct Draw {
 
 struct Targets {
     size: (u32, u32),
-    msaa: wgpu::TextureView,
+    msaa: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
 }
 
@@ -135,6 +135,8 @@ impl Renderer {
         dir: &Path,
         samples: u32,
     ) -> Result<Self> {
+        // this hardware only offers 1x and 4x
+        let samples = if samples == 1 { 1 } else { 4 };
         let shader = device.create_shader_module(wgpu::include_wgsl!("model.wgsl"));
 
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -397,10 +399,13 @@ impl Renderer {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.msaa,
+                    view: t.msaa.as_ref().unwrap_or(target),
                     depth_slice: None,
-                    resolve_target: Some(target),
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Discard },
+                    resolve_target: t.msaa.as_ref().map(|_| target),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(clear),
+                        store: if t.msaa.is_some() { wgpu::StoreOp::Discard } else { wgpu::StoreOp::Store },
+                    },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
@@ -442,7 +447,7 @@ impl Renderer {
                 })
                 .create_view(&Default::default())
         };
-        Targets { size, msaa: make(self.format, self.samples), depth: make(DEPTH, self.samples) }
+        Targets { size, msaa: (self.samples > 1).then(|| make(self.format, self.samples)), depth: make(DEPTH, self.samples) }
     }
 }
 
