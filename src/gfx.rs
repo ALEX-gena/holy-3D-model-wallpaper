@@ -8,6 +8,7 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt, TextureDataOrder};
 use crate::{pmx, tex};
 
 const SAMPLES: u32 = 4;
+const MAX_BONES: usize = 512;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 #[repr(C)]
@@ -16,6 +17,8 @@ struct GpuVertex {
     pos: [f32; 3],
     normal: [f32; 3],
     uv: [f32; 2],
+    bones: [u32; 4],
+    weights: [f32; 4],
 }
 
 #[repr(C)]
@@ -52,6 +55,7 @@ pub struct Renderer {
     pipe_cull: wgpu::RenderPipeline,
     pipe_both: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
+    skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
@@ -73,7 +77,10 @@ impl Renderer {
 
         let globals_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
-            entries: &[uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT)],
+            entries: &[
+                uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
+                uniform_entry(1, wgpu::ShaderStages::VERTEX),
+            ],
         });
         let mat_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
@@ -114,7 +121,7 @@ impl Renderer {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4],
                     })],
                 },
                 primitive: wgpu::PrimitiveState {
@@ -149,16 +156,31 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let identity = vec![glam::Mat4::IDENTITY.to_cols_array_2d(); MAX_BONES];
+        let skin = device.create_buffer_init(&BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(&identity),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
         let globals_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &globals_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: skin.as_entire_binding() },
+            ],
         });
 
         let verts: Vec<GpuVertex> = model
             .vertices
             .iter()
-            .map(|v| GpuVertex { pos: v.pos, normal: v.normal, uv: v.uv })
+            .map(|v| GpuVertex {
+                pos: v.pos,
+                normal: v.normal,
+                uv: v.uv,
+                bones: v.bones.map(|b| b.clamp(0, MAX_BONES as i32 - 1) as u32),
+                weights: v.weights,
+            })
             .collect();
         let vertices = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
@@ -231,11 +253,16 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, globals, globals_bind,
+            device, queue, format, pipe_cull, pipe_both, globals, skin, globals_bind,
             vertices, indices, draws, targets: None,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
         })
+    }
+
+    pub fn set_skin(&self, mats: &[glam::Mat4]) {
+        let m: Vec<[[f32; 4]; 4]> = mats.iter().take(MAX_BONES).map(|m| m.to_cols_array_2d()).collect();
+        self.queue.write_buffer(&self.skin, 0, bytemuck::cast_slice(&m));
     }
 
     pub fn present(&self, frame: wgpu::SurfaceTexture) {

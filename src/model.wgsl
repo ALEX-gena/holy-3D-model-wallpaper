@@ -9,6 +9,7 @@ struct Mat {
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var<uniform> skin: array<mat4x4<f32>, 512>;
 @group(1) @binding(0) var<uniform> m: Mat;
 @group(1) @binding(1) var base_tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -17,6 +18,8 @@ struct VsIn {
     @location(0) pos: vec3<f32>,
     @location(1) normal: vec3<f32>,
     @location(2) uv: vec2<f32>,
+    @location(3) bones: vec4<u32>,
+    @location(4) weights: vec4<f32>,
 }
 
 struct VsOut {
@@ -28,8 +31,12 @@ struct VsOut {
 @vertex
 fn vs(v: VsIn) -> VsOut {
     var o: VsOut;
-    o.clip = g.view_proj * vec4<f32>(v.pos, 1.0);
-    o.normal = v.normal;
+    let sk = skin[v.bones.x] * v.weights.x
+        + skin[v.bones.y] * v.weights.y
+        + skin[v.bones.z] * v.weights.z
+        + skin[v.bones.w] * v.weights.w;
+    o.clip = g.view_proj * (sk * vec4<f32>(v.pos, 1.0));
+    o.normal = (sk * vec4<f32>(v.normal, 0.0)).xyz;
     o.uv = v.uv;
     return o;
 }
