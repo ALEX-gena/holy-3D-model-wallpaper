@@ -113,6 +113,12 @@ fn main() -> Result<()> {
             let secs = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(5.0);
             return shot(out, pose, secs);
         }
+        Some("thumb") => {
+            let (m, out) = (args.get(1).context("usage: thumb <pmx> <png>")?, args.get(2).context("usage: thumb <pmx> <png>")?);
+            // SAFETY: nothing else runs yet
+            unsafe { std::env::set_var("HOLY_MODEL", m) };
+            return shot(out, None, 1.0);
+        }
         Some("settings") => return settings_app(),
         Some("bench") => {
             let n = |i: usize, d: u32| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(d);
@@ -173,6 +179,7 @@ fn main() -> Result<()> {
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     settings::write_poses(&anim.pose_names());
+    settings::publish_models(&cfg.model_dirs(), &model_path);
     let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa)?;
 
     let mut app = App {
@@ -735,6 +742,12 @@ impl App {
         }
         if let Some(o) = s.order {
             self.cfg.order = o;
+        }
+        if let Some(m) = s.model {
+            // the plugin starts the renderer again, which then loads the chosen model
+            if m != self.cfg.model && std::path::Path::new(&m).exists() {
+                self.exit = true;
+            }
         }
         if let Some(t) = s.touch {
             self.cfg.touch.enabled = t;

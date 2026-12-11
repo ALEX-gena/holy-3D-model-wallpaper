@@ -23,6 +23,24 @@ impl Default for PhysCfg {
     }
 }
 
+// bone name parts that put a bone into each swinging family
+#[derive(Deserialize, Clone)]
+#[serde(default)]
+pub struct Groups {
+    pub hair: Vec<String>,
+    pub bangs: Vec<String>,
+    pub skirt: Vec<String>,
+    pub jacket: Vec<String>,
+    pub cloth: Vec<String>,
+}
+
+impl Default for Groups {
+    fn default() -> Self {
+        let v = |s: &str| vec![s.to_string()];
+        Groups { hair: v("Hair_"), bangs: v("Bangs_"), skirt: v("Skirt_"), jacket: v("Jacket_"), cloth: v("Cloth_") }
+    }
+}
+
 struct Node {
     bone: usize,
     parent: Option<usize>,
@@ -50,16 +68,18 @@ pub struct Phys {
     scale: f32,
 }
 
-fn family(name: &str) -> Option<Family> {
-    if name.starts_with("Bangs_") {
+fn family(name: &str, g: &Groups) -> Option<Family> {
+    let has = |l: &[String]| l.iter().any(|p| !p.is_empty() && name.contains(p.as_str()));
+    // bangs are listed before hair so a shared prefix still picks the narrower family
+    if has(&g.bangs) {
         Some(Family::Bangs)
-    } else if name.starts_with("Hair_") {
+    } else if has(&g.hair) {
         Some(Family::Hair)
-    } else if name.starts_with("Skirt_") {
+    } else if has(&g.skirt) {
         Some(Family::Skirt)
-    } else if name.starts_with("Jacket_") {
+    } else if has(&g.jacket) {
         Some(Family::Jacket)
-    } else if name.starts_with("Cloth_") {
+    } else if has(&g.cloth) {
         Some(Family::Cloth)
     } else {
         None
@@ -67,9 +87,9 @@ fn family(name: &str) -> Option<Family> {
 }
 
 impl Phys {
-    pub fn new(skel: &Skeleton) -> Self {
+    pub fn new(skel: &Skeleton, groups: &Groups) -> Self {
         let n = skel.len();
-        let fam: Vec<Option<Family>> = (0..n).map(|i| family(skel.name(i))).collect();
+        let fam: Vec<Option<Family>> = (0..n).map(|i| family(skel.name(i), groups)).collect();
         let depth = |mut i: usize| {
             let mut d = 0;
             while let Some(p) = skel.parent(i) {

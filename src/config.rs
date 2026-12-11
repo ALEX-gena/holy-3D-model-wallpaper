@@ -22,6 +22,12 @@ pub struct Config {
     pub look: Look,
     #[serde(default)]
     pub physics: crate::phys::PhysCfg,
+    // bone name parts of the hair, skirt, jacket and cloth chains; other models name them differently
+    #[serde(default)]
+    pub groups: crate::phys::Groups,
+    // folders searched for models in the settings app; the folder above the current model by default
+    #[serde(default)]
+    pub model_dirs: Vec<String>,
     #[serde(default)]
     pub camera: CameraCfg,
     // scales torso, head and shoulder angles of every pose; arms and legs are left alone
@@ -240,7 +246,23 @@ impl Config {
         let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
         let mut cfg: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
         cfg.dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
+        // HOLY_MODEL is for tests and thumbnails; the settings app's choice applies to the real wallpaper only
+        if let Some(m) = std::env::var_os("HOLY_MODEL") {
+            cfg.model = m.to_string_lossy().into_owned();
+        } else if std::env::var_os("HOLY_CONFIG").is_none() {
+            if let Some(m) = crate::settings::chosen_model() {
+                cfg.model = m;
+            }
+        }
         Ok(cfg)
+    }
+
+    pub fn model_dirs(&self) -> Vec<PathBuf> {
+        if !self.model_dirs.is_empty() {
+            return self.model_dirs.iter().map(|d| self.dir.join(d)).collect();
+        }
+        let p = self.model_path();
+        p.parent().and_then(Path::parent).map(|d| vec![d.to_path_buf()]).unwrap_or_default()
     }
 
     pub fn model_path(&self) -> PathBuf {

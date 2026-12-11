@@ -207,7 +207,7 @@ impl Anim {
         }
         let rest = Pose::new(n);
         let to = cfg.default.names().first().and_then(|n| poses.get(n)).cloned().unwrap_or_else(|| rest.clone());
-        let phys = crate::phys::Phys::new(&skel);
+        let phys = crate::phys::Phys::new(&skel, &cfg.groups);
         let first = cfg.default.names().first();
         let face = first.and_then(|n| faces.get(n)).cloned().unwrap_or_else(|| vec![0.0; morphs.len()]);
         let now = Instant::now();

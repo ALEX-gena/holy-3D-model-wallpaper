@@ -18,10 +18,31 @@ Kirigami.ApplicationWindow {
         look: { enabled: true, reach: 0.6, eye_speed: 14, head_speed: 5, eye: [14, 9], head: [22, 12], neck: [8, 4] },
         order: "random",
         idle_fps: 10,
+        model: "",
         touch: true,
         play: { pose: "", n: 0 }
     })
     property var poseNames: []
+    property var models: []
+    property string currentModel: ""
+    readonly property url modelsFile: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/holy-wallpaper/models.json"
+
+    function loadModels() {
+        var r = new XMLHttpRequest();
+        r.open("GET", modelsFile);
+        r.onreadystatechange = function () {
+            if (r.readyState === XMLHttpRequest.DONE && r.responseText) {
+                try {
+                    var d = JSON.parse(r.responseText);
+                    currentModel = d.current;
+                    models = d.models;
+                } catch (e) {
+                    console.log("models.json: " + e);
+                }
+            }
+        };
+        r.send();
+    }
     readonly property url posesFile: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/holy-wallpaper/poses.json"
 
     function loadPoses() {
@@ -128,6 +149,11 @@ Kirigami.ApplicationWindow {
                 text: "Gaze"
                 icon.name: "view-visible"
                 onTriggered: win.pageStack.replace(gazePage)
+            },
+            Kirigami.Action {
+                text: "Model"
+                icon.name: "user-identity"
+                onTriggered: win.pageStack.replace(modelPage)
             },
             Kirigami.Action {
                 text: "Poses"
@@ -253,6 +279,100 @@ Kirigami.ApplicationWindow {
                     from: 1; to: 15; stepSize: 0.5; decimals: 1
                     value: win.s.look.head_speed
                     onEdited: v => { win.s.look.head_speed = v; win.touch(); }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: modelPage
+
+        Kirigami.Page {
+            id: page
+            title: "Model"
+
+            readonly property string applied: win.s.model !== "" ? win.s.model : win.currentModel
+            property string picked: applied
+            readonly property var current: {
+                for (var i = 0; i < win.models.length; i++) {
+                    if (win.models[i].path === picked) {
+                        return win.models[i];
+                    }
+                }
+                return null;
+            }
+
+            Timer {
+                interval: 2000
+                running: true
+                repeat: true
+                onTriggered: win.loadModels()
+            }
+
+            Component.onCompleted: win.loadModels()
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: Kirigami.Units.largeSpacing
+
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    opacity: 0.7
+                    text: "Models found next to the current one. Changing the model restarts the wallpaper, which takes a few seconds."
+                }
+
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    model: win.models
+                    delegate: QQC2.RadioDelegate {
+                        width: ListView.view.width
+                        text: modelData.name + "  (" + modelData.path + ")"
+                        checked: modelData.path === page.picked
+                        onClicked: page.picked = modelData.path
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignBottom
+
+                    Item { Layout.fillWidth: true }
+
+                    ColumnLayout {
+                        Layout.alignment: Qt.AlignBottom
+                        spacing: Kirigami.Units.smallSpacing
+
+                        Rectangle {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                            Layout.preferredHeight: Kirigami.Units.gridUnit * 15
+                            color: "#0d141f"
+                            radius: Kirigami.Units.smallSpacing
+
+                            Image {
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                fillMode: Image.PreserveAspectFit
+                                source: page.current && page.current.thumb ? "file://" + page.current.thumb : ""
+                                cache: false
+                            }
+                            QQC2.Label {
+                                anchors.centerIn: parent
+                                visible: !page.current || !page.current.thumb
+                                text: page.current ? "Rendering preview..." : "No model selected"
+                                opacity: 0.6
+                            }
+                        }
+                        QQC2.Button {
+                            Layout.fillWidth: true
+                            text: "Use this model"
+                            icon.name: "dialog-ok-apply"
+                            enabled: page.picked !== "" && page.picked !== page.applied
+                            onClicked: { win.s.model = page.picked; win.touch(); }
+                        }
+                    }
                 }
             }
         }
