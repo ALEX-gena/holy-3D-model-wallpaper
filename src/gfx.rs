@@ -10,7 +10,7 @@ use crate::toon::{self, Toon};
 use crate::{pmx, tex};
 
 const MAX_BONES: usize = 512;
-const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -59,7 +59,9 @@ fn kind(name: &str) -> f32 {
         1.0
     } else if n.starts_with("hair") {
         2.0
-    } else if ["eye", "brow", "lash", "emotion", "teeth", "tongue"].iter().any(|k| n.contains(k)) {
+    } else if n.contains("brow") {
+        4.0
+    } else if ["eye", "lash", "emotion", "teeth", "tongue"].iter().any(|k| n.contains(k)) {
         3.0
     } else {
         0.0
@@ -106,6 +108,8 @@ struct Draw {
     count: u32,
     double_sided: bool,
     edge: bool,
+    hair: bool,
+    brow: bool,
 }
 
 struct Targets {
@@ -120,6 +124,9 @@ pub struct Renderer {
     format: wgpu::TextureFormat,
     pipe_cull: wgpu::RenderPipeline,
     pipe_both: wgpu::RenderPipeline,
+    pipe_hair_cull: wgpu::RenderPipeline,
+    pipe_hair_both: wgpu::RenderPipeline,
+    pipe_brow: wgpu::RenderPipeline,
     pipe_edge: wgpu::RenderPipeline,
     pipe_wind: wgpu::RenderPipeline,
     pipe_slash: wgpu::RenderPipeline,
@@ -239,7 +246,10 @@ impl Renderer {
             immediate_size: 0,
         });
 
-        let make_pipe = |cull: Option<wgpu::Face>, vs: &str, fs: &str| {
+        // hair marks the stencil; brows are redrawn behind it where it covers them
+        let mark = wgpu::StencilFaceState { compare: wgpu::CompareFunction::Always, fail_op: wgpu::StencilOperation::Keep, depth_fail_op: wgpu::StencilOperation::Keep, pass_op: wgpu::StencilOperation::Replace };
+        let only = wgpu::StencilFaceState { compare: wgpu::CompareFunction::Equal, ..wgpu::StencilFaceState::IGNORE };
+        let make_pipe = |cull: Option<wgpu::Face>, vs: &str, fs: &str, stencil: wgpu::StencilState, depth: wgpu::CompareFunction, blend: Option<wgpu::BlendState>| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: None,
                 layout: Some(&layout),
@@ -260,9 +270,9 @@ impl Renderer {
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Less),
-                    stencil: Default::default(),
+                    depth_write_enabled: Some(blend.is_none()),
+                    depth_compare: Some(depth),
+                    stencil,
                     bias: Default::default(),
                 }),
                 multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
@@ -270,15 +280,22 @@ impl Renderer {
                     module: &shader,
                     entry_point: Some(fs),
                     compilation_options: Default::default(),
-                    targets: &[Some(format.into())],
+                    targets: &[Some(wgpu::ColorTargetState { format, blend, write_mask: wgpu::ColorWrites::ALL })],
                 }),
                 multiview_mask: None,
                 cache: None,
             })
         };
-        let pipe_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs");
-        let pipe_both = make_pipe(None, "vs", "fs");
-        let pipe_edge = make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge");
+        let less = wgpu::CompareFunction::Less;
+        let plain = wgpu::StencilState::default();
+        let write = wgpu::StencilState { front: mark, back: mark, read_mask: 0xff, write_mask: 0xff };
+        let read = wgpu::StencilState { front: only, back: only, read_mask: 0xff, write_mask: 0 };
+        let pipe_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs", plain.clone(), less, None);
+        let pipe_both = make_pipe(None, "vs", "fs", plain.clone(), less, None);
+        let pipe_hair_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs", write.clone(), less, None);
+        let pipe_hair_both = make_pipe(None, "vs", "fs", write, less, None);
+        let pipe_brow = make_pipe(None, "vs", "fs_brow", read, wgpu::CompareFunction::Greater, Some(wgpu::BlendState::ALPHA_BLENDING));
+        let pipe_edge = make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge", plain, less, None);
 
         let wind_shader = device.create_shader_module(wgpu::include_wgsl!("wind.wgsl"));
         let wind_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -494,6 +511,8 @@ impl Renderer {
                 count: m.index_count,
                 double_sided: m.flags & 1 != 0,
                 edge: m.flags & 0x10 != 0 && m.edge_size > 0.0 && kind(&m.name) < 2.5,
+                hair: kind(&m.name) == 2.0,
+                brow: kind(&m.name) == 4.0,
             });
             first += m.index_count;
         }
@@ -505,7 +524,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
+            device, queue, format, pipe_cull, pipe_both, pipe_hair_cull, pipe_hair_both, pipe_brow, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
@@ -605,7 +624,7 @@ impl Renderer {
             view_proj: view_proj.to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
-            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32 * self.toon.edge, 0.0],
+            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32 * self.toon.edge, self.toon.see_alpha],
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
             slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
             tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
@@ -629,17 +648,31 @@ impl Renderer {
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
                     depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Discard }),
-                    stencil_ops: None,
+                    stencil_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0), store: wgpu::StoreOp::Discard }),
                 }),
                 ..Default::default()
             });
             pass.set_bind_group(0, &self.globals_bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.set_stencil_reference(1);
             for d in &self.draws {
-                pass.set_pipeline(if d.double_sided { &self.pipe_both } else { &self.pipe_cull });
+                let pipe = match (d.hair, d.double_sided) {
+                    (false, false) => &self.pipe_cull,
+                    (false, true) => &self.pipe_both,
+                    (true, false) => &self.pipe_hair_cull,
+                    (true, true) => &self.pipe_hair_both,
+                };
+                pass.set_pipeline(pipe);
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
+            }
+            if self.toon.see_through {
+                pass.set_pipeline(&self.pipe_brow);
+                for d in self.draws.iter().filter(|d| d.brow) {
+                    pass.set_bind_group(1, &d.bind, &[]);
+                    pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
+                }
             }
             pass.set_pipeline(&self.pipe_edge);
             for d in self.draws.iter().filter(|d| d.edge) {

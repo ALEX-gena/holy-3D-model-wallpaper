@@ -139,6 +139,16 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     return vec4<f32>(col, 1.0);
 }
 
+// brows drawn again where bangs cover them
+@fragment
+fn fs_brow(i: VsOut) -> @location(0) vec4<f32> {
+    let tex = textureSample(base_tex, samp, i.uv);
+    if tex.a * m.diffuse.a < 0.5 {
+        discard;
+    }
+    return vec4<f32>(tex.rgb * m.diffuse.rgb * 0.6, g.viewport.w);
+}
+
 struct EdgeOut {
     @builtin(position) clip: vec4<f32>,
     @location(0) uv: vec2<f32>,
