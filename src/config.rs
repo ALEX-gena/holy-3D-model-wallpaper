@@ -28,6 +28,8 @@ pub struct Config {
     // per model overrides, keyed by a part of the model file name
     #[serde(default)]
     pub profiles: HashMap<String, Profile>,
+    #[serde(default)]
+    pub toon: crate::toon::Toon,
     #[serde(skip, default = "one")]
     pub shine: f32,
     #[serde(skip)]

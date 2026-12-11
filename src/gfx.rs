@@ -6,6 +6,7 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use wgpu::util::{BufferInitDescriptor, DeviceExt, TextureDataOrder};
 
+use crate::toon::{self, Toon};
 use crate::{pmx, tex};
 
 const MAX_BONES: usize = 512;
@@ -34,8 +35,10 @@ struct Globals {
     viewport: [f32; 4],
     wind: [f32; 4],
     slash: [f32; 4],
-    // glossiness scale
+    // glossiness, rim strength, rim width, rim softness
     tune: [f32; 4],
+    // face rim scale, hair highlight strength, hair highlight slide, outline from ramp
+    look: [f32; 4],
 }
 
 #[repr(C)]
@@ -123,6 +126,7 @@ pub struct Renderer {
     globals: wgpu::Buffer,
     skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
+    toon: Toon,
     vertices: wgpu::Buffer,
     base: Vec<GpuVertex>,
     morphs: Vec<Vec<(u32, [f32; 3])>>,
@@ -184,6 +188,7 @@ impl Renderer {
         model: &pmx::Model,
         dir: &Path,
         samples: u32,
+        toon: &Toon,
     ) -> Result<Self> {
         // this hardware only offers 1x and 4x
         let samples = if samples == 1 { 1 } else { 4 };
@@ -194,6 +199,13 @@ impl Renderer {
             entries: &[
                 uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
                 uniform_entry(1, wgpu::ShaderStages::VERTEX),
+                texture_entry(2),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
         let mat_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -340,12 +352,37 @@ impl Renderer {
             contents: bytemuck::cast_slice(&identity),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
+        let ramp = device
+            .create_texture_with_data(
+                &queue,
+                &wgpu::TextureDescriptor {
+                    label: None,
+                    size: wgpu::Extent3d { width: toon::RAMP_W, height: toon::RAMP_H, depth_or_array_layers: 1 },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                    texture_binding_view_dimension: None,
+                },
+                TextureDataOrder::LayerMajor,
+                &toon::ramp(toon),
+            )
+            .create_view(&Default::default());
+        let ramp_samp = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         let globals_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: None,
             layout: &globals_layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
                 wgpu::BindGroupEntry { binding: 1, resource: skin.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&ramp) },
+                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&ramp_samp) },
             ],
         });
 
@@ -468,7 +505,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind,
+            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
@@ -568,10 +605,11 @@ impl Renderer {
             view_proj: view_proj.to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
-            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
+            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32 * self.toon.edge, 0.0],
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
             slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
-            tune: [self.shine, 0.0, 0.0, 0.0],
+            tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
+            look: [self.toon.face_rim, self.toon.hair_shine, self.toon.hair_slide, self.toon.edge_tint as u32 as f32],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 

@@ -6,6 +6,7 @@ struct Globals {
     wind: vec4<f32>,
     slash: vec4<f32>,
     tune: vec4<f32>,
+    look: vec4<f32>,
 }
 
 struct Mat {
@@ -18,6 +19,8 @@ struct Mat {
 
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var<uniform> skin: array<mat4x4<f32>, 512>;
+@group(0) @binding(2) var ramp_tex: texture_2d<f32>;
+@group(0) @binding(3) var ramp_samp: sampler;
 @group(1) @binding(0) var<uniform> m: Mat;
 @group(1) @binding(1) var base_tex: texture_2d<f32>;
 @group(1) @binding(2) var samp: sampler;
@@ -106,15 +109,10 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let ndl = dot(n, l);
     let ndv = clamp(dot(n, v), 0.0, 1.0);
 
-    // soft toon step on half lambert
-    let band = smoothstep(0.30, 0.62, ndl * 0.5 + 0.5);
-    var shade_tint = vec3<f32>(0.52, 0.54, 0.68);
-    if kind > 0.5 && kind < 1.5 {
-        shade_tint = vec3<f32>(0.80, 0.60, 0.62);
-    }
-    let shadow = base * shade_tint;
-    let lit = base * KEY_COLOR;
-    var col = mix(shadow, lit, band);
+    // light to shadow tint from the ramp, one row per material kind
+    let row = select(select(0.0, 1.0, kind > 0.5 && kind < 1.5), 2.0, kind > 1.5);
+    let tint = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(ndl * 0.5 + 0.5, (row + 0.5) / 8.0), 0.0).rgb;
+    var col = base * tint;
     col = col * mix(1.0, occ, 0.85);
     col = mix(col, col * 0.45, metal);
 
@@ -124,7 +122,9 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let crisp = smoothstep(0.35, 0.6, pow(ndh, mix(700.0, 30.0, rough)));
     let spec_amt = mix(soft, crisp, metal) * g.tune.x;
     let spec_col = mix(vec3<f32>(1.0), base * 1.6, metal);
-    col += spec_col * spec_amt * smoothstep(0.0, 0.2, ndl);
+    let hrow = select(3.5, 4.5, kind > 0.5) / 8.0;
+    let hl_tint = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(clamp(spec_amt * 4.0, 0.0, 1.0), hrow), 0.0).rgb;
+    col += spec_col * hl_tint * spec_amt * smoothstep(0.0, 0.2, ndl);
 
     // hair uses its own highlight map
     if kind > 1.5 {

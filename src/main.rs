@@ -10,6 +10,7 @@ mod pmx;
 mod settings;
 mod skel;
 mod tex;
+mod toon;
 
 use std::ptr::NonNull;
 use std::time::{Duration, Instant};
@@ -180,7 +181,7 @@ fn main() -> Result<()> {
     let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     settings::write_poses(&anim.pose_names());
     settings::publish_models(&cfg.model_dirs(), &model_path);
-    let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa)?;
+    let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa, &cfg.toon)?;
 
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -305,7 +306,7 @@ fn info(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, dir: &std::path::Path, msaa: u32) -> Result<Gpu> {
+fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, dir: &std::path::Path, msaa: u32, toon: &toon::Toon) -> Result<Gpu> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -338,7 +339,7 @@ fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, d
         .into_iter()
         .find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb))
         .context("no sRGB surface format")?;
-    let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir, msaa)?;
+    let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir, msaa, toon)?;
 
     Ok(Gpu { adapter, device, surface, format, renderer })
 }
@@ -359,7 +360,7 @@ fn bench(w: u32, h: u32, frames: u32) -> Result<()> {
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
-    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, model_path.parent().unwrap(), msaa)?;
+    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, model_path.parent().unwrap(), msaa, &cfg.toon)?;
 
     let anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     let mut mats = Vec::new();
@@ -406,7 +407,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let dir = model_path.parent().unwrap();
-    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir, cfg.msaa)?;
+    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir, cfg.msaa, &cfg.toon)?;
 
     let mut anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
     let t0 = Instant::now();
