@@ -32,7 +32,7 @@ pub struct Anim {
     arm_r: Option<usize>,
     eyes: Option<usize>,
     neck: Option<usize>,
-    look: crate::config::Look,
+    look: Cell<crate::config::Look>,
     look_target: Cell<[f32; 2]>,
     // eye x, eye y, head x, head y
     look_cur: Cell<[f32; 4]>,
@@ -99,7 +99,7 @@ impl Anim {
             arm_r: skel.find("右腕"),
             eyes: skel.find("両目"),
             neck: skel.find("首"),
-            look: cfg.look,
+            look: Cell::new(cfg.look),
             look_target: Cell::new([0.0; 2]),
             look_cur: Cell::new([0.0; 4]),
             look_at: Cell::new(now),
@@ -207,6 +207,10 @@ impl Anim {
         (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || sk < 2.5 || self.blink_at(now) > 0.0 || looking
     }
 
+    pub fn set_look_limits(&self, l: crate::config::Look) {
+        self.look.set(l);
+    }
+
     pub fn slide(&self, dir: f32) {
         self.slide.set((Instant::now(), dir));
     }
@@ -217,7 +221,7 @@ impl Anim {
     }
 
     fn apply_look(&self, pose: &mut Pose, now: Instant) -> bool {
-        let l = &self.look;
+        let l = self.look.get();
         if !l.enabled {
             return false;
         }

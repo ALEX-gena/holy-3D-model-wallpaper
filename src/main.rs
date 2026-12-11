@@ -3,6 +3,7 @@ mod config;
 mod dbus;
 mod gfx;
 mod pmx;
+mod settings;
 mod skel;
 mod tex;
 
@@ -65,6 +66,7 @@ struct App {
     anim: anim::Anim,
     head: glam::Vec3,
     desktop_until: Instant,
+    watch: Option<settings::Watch>,
     mats: Vec<glam::Mat4>,
     pose_name: String,
     window: Option<(String, String)>,
@@ -174,6 +176,7 @@ fn main() -> Result<()> {
         cfg,
         anim,
         desktop_until: Instant::now(),
+        watch: settings::Watch::new(),
         head: model.bones.iter().find(|b| b.name == "頭").map(|b| glam::Vec3::from(b.pos)).unwrap_or_default(),
         mats: Vec::new(),
         size: (0, 0),
@@ -585,7 +588,25 @@ impl App {
     }
 
     // advances the animation, draws a frame and returns the delay until the next one
+    fn reload_settings(&mut self) {
+        let Some(s) = self.watch.as_mut().and_then(|w| w.poll()) else {
+            return;
+        };
+        self.gpu.renderer.view = gfx::View { x: s.view.x, y: s.view.y, zoom: s.view.zoom.clamp(0.2, 4.0) };
+        if let Some(l) = s.look {
+            self.cfg.look = l;
+            self.anim.set_look_limits(l);
+        }
+        if let Some(o) = s.order {
+            self.cfg.order = o;
+        }
+        if let Some(f) = s.idle_fps {
+            self.cfg.idle_fps = f.clamp(1, 60);
+        }
+    }
+
     fn tick(&mut self) -> Duration {
+        self.reload_settings();
         let idle = Duration::from_secs_f32(1.0 / self.cfg.idle_fps.max(1) as f32);
         if !self.configured {
             return idle;
