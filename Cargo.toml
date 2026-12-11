@@ -1,0 +1,13 @@
+[package]
+name = "holy-wallpaper"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+bytemuck = "1.25.2"
+pollster = "1.0.3"
+raw-window-handle = "0.6.2"
+smithay-client-toolkit = "0.21.1"
+wayland-backend = { version = "0.3.17", features = ["client_system"] }
+wgpu = "31.0.1"
