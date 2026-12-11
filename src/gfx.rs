@@ -32,6 +32,7 @@ struct Globals {
     eye: [f32; 4],
     // width, height, outline width in pixels per unit of edge size
     viewport: [f32; 4],
+    wind: [f32; 4],
 }
 
 #[repr(C)]
@@ -114,6 +115,7 @@ pub struct Renderer {
     pipe_cull: wgpu::RenderPipeline,
     pipe_both: wgpu::RenderPipeline,
     pipe_edge: wgpu::RenderPipeline,
+    pipe_wind: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
@@ -130,6 +132,8 @@ pub struct Renderer {
     height: f32,
     pub view: View,
     pub cam: Cam,
+    // strength 0..1, phase in radians, direction
+    pub wind: [f32; 3],
 }
 
 // x and y are screen fractions (+x right, +y up), zoom multiplies the size
@@ -254,6 +258,39 @@ impl Renderer {
         let pipe_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs");
         let pipe_both = make_pipe(None, "vs", "fs");
         let pipe_edge = make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge");
+
+        let wind_shader = device.create_shader_module(wgpu::include_wgsl!("wind.wgsl"));
+        let wind_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&globals_layout)],
+            immediate_size: 0,
+        });
+        let pipe_wind = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&wind_layout),
+            vertex: wgpu::VertexState { module: &wind_shader, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::LessEqual),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &wind_shader,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
@@ -395,13 +432,14 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, pipe_edge, globals, skin, globals_bind,
+            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, globals, skin, globals_bind,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
             view: View::default(),
             cam: Cam::default(),
+            wind: [0.0; 3],
         })
     }
 
@@ -493,6 +531,7 @@ impl Renderer {
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
             viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
+            wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
@@ -528,6 +567,10 @@ impl Renderer {
             for d in self.draws.iter().filter(|d| d.edge) {
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
+            }
+            if self.wind[0] > 0.01 {
+                pass.set_pipeline(&self.pipe_wind);
+                pass.draw(0..60, 0..14);
             }
         }
         self.queue.submit(Some(enc.finish()));

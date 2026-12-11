@@ -412,6 +412,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     renderer.set_skin(&mats);
     renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
     renderer.cam = anim.camera(t0 + Duration::from_secs_f32(secs));
+    renderer.wind = anim.wind(t0 + Duration::from_secs_f32(secs));
 
     let (w, h) = (1080u32, 1350u32);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -652,6 +653,7 @@ impl App {
         self.gpu.renderer.set_skin(&self.mats);
         self.gpu.renderer.set_morphs(&self.anim.weights(now));
         self.gpu.renderer.cam = self.anim.camera(now);
+        self.gpu.renderer.wind = self.anim.wind(now);
 
         let frame = match self.gpu.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,

@@ -3,6 +3,7 @@ struct Globals {
     light: vec4<f32>,
     eye: vec4<f32>,
     viewport: vec4<f32>,
+    wind: vec4<f32>,
 }
 
 struct Mat {

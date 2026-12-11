@@ -168,6 +168,10 @@ impl Phys {
             let (axis, angle) = delta.to_axis_angle();
             if angle > limit {
                 delta = Quat::from_axis_angle(axis, limit);
+                // the tail follows the clamped bone, otherwise it drifts away and snaps back late
+                let clamped = head + delta * from * nd.len;
+                nd.prev += clamped - nd.tail;
+                nd.tail = clamped;
             }
             let rb = delta * rp;
             pose.rot[nd.bone] = rp.inverse() * rb;

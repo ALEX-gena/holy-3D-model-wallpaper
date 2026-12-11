@@ -11,7 +11,7 @@ use crate::pmx;
 use crate::skel::{Pose, Skeleton};
 
 const KICK_LEN: f32 = 1.8;
-const SPIN_LEN: f32 = 1.8;
+const SPIN_LEN: f32 = 1.35;
 const CAM_SMOOTH: f32 = 0.7;
 
 // zero at both ends with a flat start and finish
@@ -287,6 +287,19 @@ impl Anim {
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
         self.look.set(l);
+    }
+
+    // strength, phase and direction of the streaks that circle her during the turn
+    pub fn wind(&self, now: Instant) -> [f32; 3] {
+        let (since, dir) = self.spin.get();
+        let sk = (now - since).as_secs_f32();
+        let sp = sk / SPIN_LEN;
+        if !(0.1..1.0).contains(&sp) {
+            return [0.0; 3];
+        }
+        let u = ((sp - 0.15) / 0.85).clamp(0.0, 1.0);
+        let speed = 16.0 * u * u * (1.0 - u) * (1.0 - u);
+        [speed.sqrt().min(1.0), dir * TAU * smoother(u) * 1.6, dir]
     }
 
     pub fn spin(&self, dir: f32) {
