@@ -193,6 +193,11 @@ fn fs_edge(i: EdgeOut) -> @location(0) vec4<f32> {
     let base = tex.rgb * m.diffuse.rgb;
     let tinted = max(m.edge.r, max(m.edge.g, m.edge.b)) > 0.01;
     var col = base * 0.18;
+    if g.look.w > 0.5 {
+        let row = select(select(0.0, 1.0, m.params.z > 0.5 && m.params.z < 1.5), 2.0, m.params.z > 1.5);
+        let shadow = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(0.0, (row + 0.5) / 8.0), 0.0).rgb;
+        col = base * shadow * 0.3;
+    }
     if tinted {
         col = mix(col, m.edge.rgb * 0.45, 0.6);
     }
