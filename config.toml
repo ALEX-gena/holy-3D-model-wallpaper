@@ -1,7 +1,7 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "loom", "skirt_shy", "peace_high"]
+default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "loom", "skirt_shy", "peace_high", "cover_face"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 base = "stand"
@@ -115,6 +115,7 @@ yaw = -9
 pitch = 3
 
 [poses.happy]
+settle = [2.0, 0.0, -0.5]
 shots = ["dolly", "face", "flash"]
 "首" = [-1, 3, 3]
 "頭" = [-3, 6, 5]
@@ -178,6 +179,7 @@ yaw = 8
 pitch = 3
 
 [poses.shy]
+settle = [-5.0, 2.0, 2.5]
 shots = ["soft", "face"]
 "首" = [-4, -4, 3]
 "頭" = [-7, -8, 6]
@@ -204,6 +206,7 @@ pitch = 7
 y = -0.02
 
 [poses.tsundere]
+settle = [-1.5, -2.0, 0.0]
 shots = ["soft", "arc"]
 "首" = [-1, -12, -2]
 "頭" = [-3, -18, -4]
@@ -228,6 +231,7 @@ yaw = -10
 pitch = 2
 
 [poses.surprised]
+settle = [2.5, 0.0, -1.0]
 shots = ["flash", "low"]
 "左人指１" = [0, 0, 6]
 "左人指２" = [0, 0, 0]
@@ -268,6 +272,7 @@ zoom = 1.1
 pitch = -2
 
 [poses.annoyed]
+settle = [-2.0, 0.0, 0.5]
 shots = ["low", "flash"]
 "首" = [0, 3, -2]
 "頭" = [-2, 6, -5]
@@ -292,6 +297,7 @@ yaw = 8
 pitch = -3
 
 [poses.sleepy]
+settle = [-6.0, 2.0, 2.0]
 shots = ["high", "soft"]
 "首" = [-6, 2, 4]
 "頭" = [-9, 3, 7]
@@ -316,6 +322,7 @@ pitch = 5
 y = -0.015
 
 [poses.wave]
+settle = [-1.0, 0.0, 0.0]
 shots = ["hands", "arc"]
 "右人指１" = [0, 0, -4]
 "右人指２" = [0, 0, 0]
@@ -345,6 +352,7 @@ yaw = -7
 x = 0.01
 
 [poses.curious]
+settle = [0.0, 5.0, 0.0]
 shots = ["truck", "arc"]
 "首" = [2, 5, 6]
 "頭" = [2, 9, 12]
@@ -614,6 +622,7 @@ yaw = 7
 pitch = 3
 
 [poses.think]
+settle = [0.0, 3.0, 0.0]
 shots = ["face", "soft"]
 "右人指１" = [0, 0, -4]
 "右人指２" = [0, 0, 0]
@@ -641,3 +650,24 @@ shots = ["face", "soft"]
 zoom = 1.06
 yaw = -8
 pitch = 2
+
+[poses.cover_face]
+settle = [-4.0, 2.0, 2.0]
+shots = ["face", "soft"]
+"首" = [-4, 4, -3]
+"頭" = [-8, 6, -5]
+"上半身" = [4, 0, 0]
+"左腕" = [40, 10, -48]
+"右腕" = [40, -10, 48]
+"左ひじ" = [0, 105, 30]
+"右ひじ" = [0, -105, -30]
+[poses.cover_face.face]
+"照れ" = 1
+"困る" = 0.4
+[poses.cover_face.move]
+"左足首" = [0.2, 0, 0]
+"右足首" = [-0.2, 0, 0]
+[poses.cover_face.cam]
+zoom = 1.1
+yaw = 6
+pitch = 4

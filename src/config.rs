@@ -24,6 +24,9 @@ pub struct Config {
     pub physics: crate::phys::PhysCfg,
     #[serde(default)]
     pub camera: CameraCfg,
+    // scales torso, head and shoulder angles of every pose; arms and legs are left alone
+    #[serde(default = "default_intensity")]
+    pub intensity: f32,
     #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
@@ -87,12 +90,14 @@ pub struct CameraCfg {
 
 impl Default for CameraCfg {
     fn default() -> Self {
-        CameraCfg { enabled: true, strength: 1.0, chance: 1.0, cooldown: 2.0, spin: vec!["counter".into()], hold: 30.0 }
+        CameraCfg { enabled: true, strength: 1.0, chance: 0.6, cooldown: 2.0, spin: vec!["counter".into()], hold: 30.0 }
     }
 }
 
 #[derive(Deserialize)]
 pub struct PoseDef {
+    // how the head and spine ease in as the pose lands: head pitch, head tilt, spine pitch
+    pub settle: Option<[f32; 3]>,
     #[serde(default)]
     pub cam: CamDef,
     #[serde(default)]
@@ -142,6 +147,10 @@ pub enum Order {
     #[default]
     Random,
     Sequential,
+}
+
+fn default_intensity() -> f32 {
+    1.0
 }
 
 fn default_transition() -> f32 {

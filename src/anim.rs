@@ -69,6 +69,9 @@ pub struct Anim {
     shot_end: Cell<Instant>,
     cam_cfg: crate::config::CameraCfg,
     seed: Cell<u32>,
+    delay: Vec<f32>,
+    settles: HashMap<String, [f32; 3]>,
+    settle: Cell<[f32; 3]>,
     spin_diag: Cell<f32>,
     hold: Cell<(Instant, [f32; 3])>,
     phys: RefCell<crate::phys::Phys>,
@@ -76,6 +79,24 @@ pub struct Anim {
     body: crate::body::Body,
     phys_cfg: Cell<crate::phys::PhysCfg>,
     phys_at: Cell<Instant>,
+}
+
+const DEFAULT_SETTLE: [f32; 3] = [-3.0, 0.0, 1.5];
+const CORE: [&str; 7] = ["上半身", "上半身2", "下半身", "首", "頭", "左肩", "右肩"];
+
+// the hips lead and the head and hair follow a moment later
+fn bone_delay(name: &str) -> f32 {
+    if name.contains("センター") || name.contains("下半身") || name.contains("腰") {
+        0.0
+    } else if name.contains("上半身") {
+        0.04
+    } else if name.contains('肩') || name.contains('腕') || name.contains("ひじ") || name.contains('手') {
+        0.08
+    } else if name.contains('首') || name.contains('頭') || name.contains('指') {
+        0.12
+    } else {
+        0.05
+    }
 }
 
 fn euler(d: [f32; 3]) -> Quat {
@@ -90,6 +111,7 @@ impl Anim {
         let mut faces = HashMap::new();
         let mut cams = HashMap::new();
         let mut shots = HashMap::new();
+        let mut settles = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -116,10 +138,14 @@ impl Anim {
             shots.insert(name.clone(), def.shots.iter().filter_map(|n| Kind::parse(n).or_else(|| { eprintln!("pose {name}: unknown shot {n}"); None })).collect::<Vec<_>>());
             let c = def.cam;
             cams.insert(name.clone(), Cam { zoom: c.zoom, x: c.x, y: c.y, roll: 0.0, yaw: c.yaw.to_radians(), pitch: c.pitch.to_radians(), rise: 0.0 });
+            settles.insert(name.clone(), def.settle.unwrap_or(DEFAULT_SETTLE));
             faces.insert(name.clone(), f);
             for (bone, deg) in &bones {
                 match skel.find(bone) {
-                    Some(i) => p.rot[i] = euler(*deg),
+                    Some(i) => {
+                        let k = if CORE.contains(&bone.as_str()) { cfg.intensity } else { 1.0 };
+                        p.rot[i] = euler([deg[0] * k, deg[1] * k, deg[2] * k]);
+                    }
                     None => eprintln!("pose {name}: unknown bone {bone}"),
                 }
             }
@@ -163,6 +189,9 @@ impl Anim {
             shot_prev: Cell::new((ago, [0.0; 7])),
             shot_end: Cell::new(ago),
             cam_cfg: cfg.camera.clone(),
+            delay: (0..n).map(|i| bone_delay(skel.name(i))).collect(),
+            settles,
+            settle: Cell::new(DEFAULT_SETTLE),
             spin_diag: Cell::new(0.78),
             hold: Cell::new((ago, [0.0; 3])),
             seed: Cell::new(0x9e3779b9 ^ (ago.elapsed().as_nanos() as u32)),
@@ -202,14 +231,15 @@ impl Anim {
         let now = Instant::now();
         self.start = now;
         self.kick = now;
+        self.settle.set(self.settles.get(name).copied().unwrap_or(DEFAULT_SETTLE));
         self.cam_goal.set(self.cams.get(name).copied().unwrap_or_default());
     }
 
     pub fn pose(&self, now: Instant) -> Pose {
-        let p = ((now - self.start).as_secs_f32() / self.duration.get()).clamp(0.0, 1.0);
-        let e = smoother(p);
+        let t = (now - self.start).as_secs_f32();
         let mut out = self.from.clone();
         for i in 0..out.rot.len() {
+            let e = smoother((t - self.delay[i]) / self.duration.get());
             if self.from.rot[i] != self.to.rot[i] {
                 out.rot[i] = self.from.rot[i].slerp(self.to.rot[i], e);
             }
@@ -275,8 +305,9 @@ impl Anim {
         // one soft nod as the new pose lands, no oscillation
         let kb = k / 0.4;
         let nod = kb * (1.0 - kb).exp();
-        add(&mut pose, self.head, [-3.0 * nod, 0.0, 0.0]);
-        add(&mut pose, self.spine, [1.5 * nod, 0.0, 0.0]);
+        let st = self.settle.get();
+        add(&mut pose, self.head, [st[0] * nod, 0.0, st[1] * nod]);
+        add(&mut pose, self.spine, [st[2] * nod, 0.0, 0.0]);
         // a small wind-up and dip, one full turn, then the pose settles; the head leads the body
         let (since, dir) = self.spin.get();
         let sk = (now - since).as_secs_f32();
@@ -284,11 +315,13 @@ impl Anim {
         let mut flare = 0.0;
         if (0.0..1.0).contains(&sp) {
             let u = ((sp - 0.15) / 0.85).clamp(0.0, 1.0);
+            // a few degrees past the front and back, like a skater stopping
+            let over = smoother((sp - 0.85) / 0.08) * (1.0 - smoother((sp - 0.93) / 0.07));
             let wind = (std::f32::consts::PI * (sp / 0.3).min(1.0)).sin();
             let speed = 16.0 * u * u * (1.0 - u) * (1.0 - u);
             flare = speed;
             if let Some(i) = self.root {
-                pose.rot[i] *= Quat::from_rotation_y(dir * (TAU * smoother(u) - 0.35 * wind));
+                pose.rot[i] *= Quat::from_rotation_y(dir * (TAU * smoother(u) - 0.35 * wind + 0.07 * over));
             }
             add(&mut pose, self.head, [0.0, dir * 18.0 * speed, 0.0]);
             add(&mut pose, self.spine, [0.0, 0.0, -dir * 3.0 * speed]);
@@ -306,7 +339,7 @@ impl Anim {
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
+        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.15 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
