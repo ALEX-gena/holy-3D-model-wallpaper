@@ -92,6 +92,10 @@ const CORE: [&str; 7] = ["上半身", "上半身2", "下半身", "首", "頭", "
 
 // the hips lead and the head and hair follow a moment later
 fn bone_delay(name: &str, shy: bool) -> f32 {
+    // the forearm twist has to be done before the arm moves, or the hand spins in view
+    if name.contains('捩') && !name.contains('腕') {
+        return 0.0;
+    }
     if shy {
         return bone_delay_shy(name);
     }
