@@ -148,6 +148,8 @@ struct Draw {
     edge: bool,
     hair: bool,
     brow: bool,
+    // has see-through texels, so it needs the alpha test
+    cut: bool,
 }
 
 struct Targets {
@@ -160,12 +162,11 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
-    pipe_cull: wgpu::RenderPipeline,
-    pipe_both: wgpu::RenderPipeline,
-    pipe_hair_cull: wgpu::RenderPipeline,
-    pipe_hair_both: wgpu::RenderPipeline,
+    // indexed by hair, double sided and alpha tested, one bit each
+    pipes: Vec<wgpu::RenderPipeline>,
     pipe_brow: wgpu::RenderPipeline,
-    pipe_edge: wgpu::RenderPipeline,
+    // solid, alpha tested
+    pipe_edge: [wgpu::RenderPipeline; 2],
     pipe_wind: wgpu::RenderPipeline,
     pipe_slash: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
@@ -328,12 +329,18 @@ impl Renderer {
         let plain = wgpu::StencilState::default();
         let write = wgpu::StencilState { front: mark, back: mark, read_mask: 0xff, write_mask: 0xff };
         let read = wgpu::StencilState { front: only, back: only, read_mask: 0xff, write_mask: 0 };
-        let pipe_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs", plain.clone(), less, None);
-        let pipe_both = make_pipe(None, "vs", "fs", plain.clone(), less, None);
-        let pipe_hair_cull = make_pipe(Some(wgpu::Face::Back), "vs", "fs", write.clone(), less, None);
-        let pipe_hair_both = make_pipe(None, "vs", "fs", write, less, None);
+        let pipes = (0..8)
+            .map(|i| {
+                let stencil = if i & 4 != 0 { write.clone() } else { plain.clone() };
+                let cull = if i & 2 != 0 { None } else { Some(wgpu::Face::Back) };
+                make_pipe(cull, "vs", if i & 1 != 0 { "fs" } else { "fs_solid" }, stencil, less, None)
+            })
+            .collect();
         let pipe_brow = make_pipe(None, "vs", "fs_brow", read, wgpu::CompareFunction::Greater, Some(wgpu::BlendState::ALPHA_BLENDING));
-        let pipe_edge = make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge", plain, less, None);
+        let pipe_edge = [
+            make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge_solid", plain.clone(), less, None),
+            make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge", plain, less, None),
+        ];
 
         let wind_shader = device.create_shader_module(wgpu::include_wgsl!("wind.wgsl"));
         let wind_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -509,10 +516,11 @@ impl Renderer {
         }
         // decoding and mip building dominate the start, so they run on every core
         let decoded = decode_all(&wanted);
-        let mut views: HashMap<(PathBuf, bool), wgpu::TextureView> = HashMap::new();
+        let mut views: HashMap<(PathBuf, bool), (wgpu::TextureView, bool)> = HashMap::new();
         for (key, d) in wanted.into_iter().zip(decoded) {
             if let Some(d) = d {
-                views.insert(key.clone(), upload_mips(&device, &queue, &d, key.1));
+                let cut = d.cut;
+                views.insert(key.clone(), (upload_mips(&device, &queue, &d, key.1), cut));
             }
         }
         let load = |path: &Option<PathBuf>, srgb: bool| path.as_ref().and_then(|p| views.get(&(p.clone(), srgb)).cloned());
@@ -521,9 +529,11 @@ impl Renderer {
         let mut first = 0;
         for (m, (base_path, comp)) in model.materials.iter().zip(&files) {
             let base = load(base_path, true);
-            let normal = load(&comp.normal, false);
-            let rmo = load(&comp.rmo, false);
-            let spec = load(&comp.spec, false);
+            let cut = base.as_ref().is_none_or(|b| b.1) || m.diffuse[3] < 0.999;
+            let base = base.map(|b| b.0);
+            let normal = load(&comp.normal, false).map(|v| v.0);
+            let rmo = load(&comp.rmo, false).map(|v| v.0);
+            let spec = load(&comp.spec, false).map(|v| v.0);
 
             let uniform = device.create_buffer_init(&BufferInitDescriptor {
                 label: None,
@@ -558,9 +568,16 @@ impl Renderer {
                 double_sided: m.flags & 1 != 0,
                 edge: m.flags & 0x10 != 0 && m.edge_size > 0.0 && kind(&m.name) < 2.5,
                 hair: kind(&m.name) == 2.0,
+                cut,
                 brow: kind(&m.name) == 4.0,
             });
             first += m.index_count;
+        }
+
+        // solid parts first, so they fill the depth buffer before the alpha tested ones
+        draws.sort_by_key(|d| d.cut);
+        if std::env::var("CUTS").is_ok() {
+            eprintln!("alpha tested {} of {}", draws.iter().filter(|d| d.cut).count(), draws.len());
         }
 
         let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
@@ -570,7 +587,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, pipe_hair_cull, pipe_hair_both, pipe_brow, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
+            device, queue, format, pipes, pipe_brow, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
@@ -704,13 +721,7 @@ impl Renderer {
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_stencil_reference(1);
             for d in &self.draws {
-                let pipe = match (d.hair, d.double_sided) {
-                    (false, false) => &self.pipe_cull,
-                    (false, true) => &self.pipe_both,
-                    (true, false) => &self.pipe_hair_cull,
-                    (true, true) => &self.pipe_hair_both,
-                };
-                pass.set_pipeline(pipe);
+                pass.set_pipeline(&self.pipes[d.hair as usize * 4 + d.double_sided as usize * 2 + d.cut as usize]);
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
             }
@@ -721,8 +732,8 @@ impl Renderer {
                     pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
                 }
             }
-            pass.set_pipeline(&self.pipe_edge);
             for d in self.draws.iter().filter(|d| d.edge) {
+                pass.set_pipeline(&self.pipe_edge[d.cut as usize]);
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
             }
@@ -789,6 +800,7 @@ struct Mips {
     h: u32,
     levels: u32,
     data: Vec<u8>,
+    cut: bool,
 }
 
 fn decode_all(files: &[(PathBuf, bool)]) -> Vec<Option<Mips>> {
@@ -813,6 +825,7 @@ fn decode_all(files: &[(PathBuf, bool)]) -> Vec<Option<Mips>> {
 // 2x2 box filtered chain, all levels packed one after another
 fn mips(img: image::RgbaImage) -> Mips {
     let (w, h) = img.dimensions();
+    let cut = img.pixels().any(|p| p[3] < 128);
     let mut data = img.into_raw();
     let (mut cw, mut ch, mut at, mut levels) = (w, h, 0usize, 1);
     while cw > 1 || ch > 1 {
@@ -837,7 +850,7 @@ fn mips(img: image::RgbaImage) -> Mips {
         (cw, ch) = (nw, nh);
         levels += 1;
     }
-    Mips { w, h, levels, data }
+    Mips { w, h, levels, data, cut }
 }
 
 fn upload_mips(device: &wgpu::Device, queue: &wgpu::Queue, m: &Mips, srgb: bool) -> wgpu::TextureView {

@@ -75,10 +75,19 @@ const RIM_BACK = vec3<f32>(0.30, 0.56, 0.62);
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let tex = textureSample(base_tex, samp, i.uv);
-    let base = tex.rgb * m.diffuse.rgb;
     if tex.a * m.diffuse.a < 0.5 {
         discard;
     }
+    return shade(i, tex.rgb * m.diffuse.rgb);
+}
+
+// materials without see-through texels skip the alpha test so early depth testing stays on
+@fragment
+fn fs_solid(i: VsOut) -> @location(0) vec4<f32> {
+    return shade(i, textureSample(base_tex, samp, i.uv).rgb * m.diffuse.rgb);
+}
+
+fn shade(i: VsOut, base: vec3<f32>) -> vec4<f32> {
     let kind = m.params.z;
 
     // unlit parts such as eyes and brows keep their painted look
@@ -194,7 +203,15 @@ fn fs_edge(i: EdgeOut) -> @location(0) vec4<f32> {
     if tex.a * m.diffuse.a < 0.5 {
         discard;
     }
-    let base = tex.rgb * m.diffuse.rgb;
+    return edge_color(tex.rgb * m.diffuse.rgb);
+}
+
+@fragment
+fn fs_edge_solid(i: EdgeOut) -> @location(0) vec4<f32> {
+    return edge_color(textureSample(base_tex, samp, i.uv).rgb * m.diffuse.rgb);
+}
+
+fn edge_color(base: vec3<f32>) -> vec4<f32> {
     let tinted = max(m.edge.r, max(m.edge.g, m.edge.b)) > 0.01;
     var col = base * 0.18;
     if g.look.w > 0.5 {
