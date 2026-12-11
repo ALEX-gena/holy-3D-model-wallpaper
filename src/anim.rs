@@ -6,10 +6,19 @@ use std::time::Instant;
 use glam::{EulerRot, Mat4, Quat, Vec3};
 
 use crate::config::Config;
+use crate::gfx::Cam;
 use crate::pmx;
 use crate::skel::{Pose, Skeleton};
 
 const KICK_LEN: f32 = 2.2;
+const SPIN_LEN: f32 = 1.7;
+
+// zero at both ends with a flat start and finish
+fn smoother(p: f32) -> f32 {
+    let p = p.clamp(0.0, 1.0);
+    p * p * p * (p * (p * 6.0 - 15.0) + 10.0)
+}
+
 
 pub struct Anim {
     skel: Skeleton,
@@ -22,7 +31,9 @@ pub struct Anim {
     to: Pose,
     start: Instant,
     kick: Instant,
-    duration: f32,
+    duration: Cell<f32>,
+    transition: f32,
+    root: Option<usize>,
     t0: Instant,
     spine: Option<usize>,
     spine2: Option<usize>,
@@ -37,7 +48,7 @@ pub struct Anim {
     // eye x, eye y, head x, head y
     look_cur: Cell<[f32; 4]>,
     look_at: Cell<Instant>,
-    slide: Cell<(Instant, f32)>,
+    spin: Cell<(Instant, f32)>,
     phys: RefCell<crate::phys::Phys>,
     phys_cfg: Cell<crate::phys::PhysCfg>,
     phys_at: Cell<Instant>,
@@ -91,6 +102,7 @@ impl Anim {
         let now = Instant::now();
         let ago = now - std::time::Duration::from_secs(60);
         Self {
+            root: skel.find("全ての親"),
             blink: morphs.iter().position(|m| m.name == "まばたき"),
             faces,
             face_from: face.clone(),
@@ -107,7 +119,7 @@ impl Anim {
             look_target: Cell::new([0.0; 2]),
             look_cur: Cell::new([0.0; 4]),
             look_at: Cell::new(now),
-            slide: Cell::new((ago, 0.0)),
+            spin: Cell::new((ago, 0.0)),
             phys: RefCell::new(phys),
             phys_cfg: Cell::new(cfg.physics),
             phys_at: Cell::new(now),
@@ -117,16 +129,22 @@ impl Anim {
             to,
             start: ago,
             kick: ago,
-            duration: cfg.transition,
+            duration: Cell::new(cfg.transition),
+            transition: cfg.transition,
             t0: now,
         }
     }
 
     pub fn go(&mut self, name: &str, cur: &Pose) {
+        self.go_for(name, cur, self.transition);
+    }
+
+    pub fn go_for(&mut self, name: &str, cur: &Pose, secs: f32) {
         let Some(target) = self.poses.get(name) else {
             eprintln!("no pose named {name}");
             return;
         };
+        self.duration.set(secs);
         self.from = cur.clone();
         self.to = target.clone();
         self.face_from = self.face_at(Instant::now());
@@ -139,7 +157,7 @@ impl Anim {
     }
 
     pub fn pose(&self, now: Instant) -> Pose {
-        let p = ((now - self.start).as_secs_f32() / self.duration).clamp(0.0, 1.0);
+        let p = ((now - self.start).as_secs_f32() / self.duration.get()).clamp(0.0, 1.0);
         let e = ease_out_back(p);
         let mut out = self.from.clone();
         for i in 0..out.rot.len() {
@@ -151,7 +169,7 @@ impl Anim {
     }
 
     fn face_at(&self, now: Instant) -> Vec<f32> {
-        let p = ((now - self.start).as_secs_f32() / (self.duration * 1.2)).clamp(0.0, 1.0);
+        let p = ((now - self.start).as_secs_f32() / (self.duration.get() * 1.2)).clamp(0.0, 1.0);
         let e = p * p * (3.0 - 2.0 * p);
         self.face_from.iter().zip(&self.face_to).map(|(a, b)| a + (b - a) * e).collect()
     }
@@ -197,15 +215,24 @@ impl Anim {
         let wave = (k * TAU * 1.6).sin() * decay;
         add(&mut pose, self.spine, [5.0 * wave, 0.0, 0.0]);
         add(&mut pose, self.head, [-8.0 * wave, 0.0, 0.0]);
-        // the desktop slides sideways and drags her along for a moment
-        let (since, dir) = self.slide.get();
+        // a full turn on the spot when the desktop changes
+        let (since, dir) = self.spin.get();
         let sk = (now - since).as_secs_f32();
-        let sd = (-2.6 * sk).exp();
-        let sway = (sk * TAU * 0.8).sin() * sd;
-        add(&mut pose, self.head, [0.0, -dir * 14.0 * sway, 0.0]);
-        add(&mut pose, self.spine, [0.0, 0.0, -dir * 5.0 * sway]);
+        let sp = sk / SPIN_LEN;
+        let mut hop = 0.0;
+        if (0.0..1.0).contains(&sp) {
+            let angle = dir * TAU * smoother(sp);
+            if let Some(i) = self.root {
+                pose.rot[i] *= Quat::from_rotation_y(angle);
+            }
+            let lift = (sp * std::f32::consts::PI).sin();
+            hop = 0.9 * lift * lift;
+            add(&mut pose, self.arm_l, [0.0, 0.0, 28.0 * lift]);
+            add(&mut pose, self.arm_r, [0.0, 0.0, -28.0 * lift]);
+            add(&mut pose, self.spine, [0.0, 0.0, -dir * 4.0 * lift]);
+        }
         if let Some(i) = self.center {
-            pose.pos[i] = Vec3::new(-dir * 1.6 * sway, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
+            pose.pos[i] = Vec3::new(0.0, hop + 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
         }
 
         let looking = self.apply_look(&mut pose, now);
@@ -214,15 +241,39 @@ impl Anim {
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get());
 
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || sk < 2.5 || self.blink_at(now) > 0.0 || looking || swinging
+        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 || k < KICK_LEN || sk < SPIN_LEN + 1.0 || self.blink_at(now) > 0.0 || looking || swinging
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
         self.look.set(l);
     }
 
-    pub fn slide(&self, dir: f32) {
-        self.slide.set((Instant::now(), dir));
+    pub fn spin(&self, dir: f32) {
+        self.spin.set((Instant::now(), if dir < 0.0 { -1.0 } else { 1.0 }));
+    }
+
+    // pulls back and leans into the turn, then pushes in once as it lands
+    pub fn camera(&self, now: Instant) -> Cam {
+        let (since, dir) = self.spin.get();
+        let sk = (now - since).as_secs_f32();
+        let p = sk / SPIN_LEN;
+        let mut c = Cam { zoom: 1.0, x: 0.0, y: 0.0, roll: 0.0 };
+        if (0.0..1.0).contains(&p) {
+            let b = (p * std::f32::consts::PI).sin();
+            c.zoom = 1.0 - 0.16 * b;
+            c.roll = dir * 0.075 * b;
+            c.x = dir * 0.03 * b;
+            c.y = 0.015 * b;
+        } else if p >= 1.0 {
+            let t = sk - SPIN_LEN;
+            let d = (-3.5 * t).exp();
+            c.zoom = 1.0 + 0.06 * d;
+            c.roll = -dir * 0.02 * d * (t * 7.0).sin();
+        } else {
+            let k = (now - self.kick).as_secs_f32();
+            c.zoom = 1.0 + 0.025 * (-4.0 * k).exp();
+        }
+        c
     }
 
     // x and y are -1..1, positive to the right and downwards

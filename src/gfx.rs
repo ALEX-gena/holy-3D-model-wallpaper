@@ -129,6 +129,7 @@ pub struct Renderer {
     center: Vec3,
     height: f32,
     pub view: View,
+    pub cam: Cam,
 }
 
 // x and y are screen fractions (+x right, +y up), zoom multiplies the size
@@ -137,6 +138,21 @@ pub struct View {
     pub x: f32,
     pub y: f32,
     pub zoom: f32,
+}
+
+// short-lived camera moves layered over the fixed view
+#[derive(Clone, Copy)]
+pub struct Cam {
+    pub zoom: f32,
+    pub x: f32,
+    pub y: f32,
+    pub roll: f32,
+}
+
+impl Default for Cam {
+    fn default() -> Self {
+        Cam { zoom: 1.0, x: 0.0, y: 0.0, roll: 0.0 }
+    }
 }
 
 impl Default for View {
@@ -383,6 +399,7 @@ impl Renderer {
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
             view: View::default(),
+            cam: Cam::default(),
         })
     }
 
@@ -446,13 +463,13 @@ impl Renderer {
 
     fn camera(&self, aspect: f32) -> (glam::Mat4, Vec3) {
         let fov = 25f32.to_radians();
-        let half = self.height * 0.62 / self.view.zoom;
+        let half = self.height * 0.62 / (self.view.zoom * self.cam.zoom);
         let dist = half / (fov * 0.5).tan();
-        let shift = Vec3::new(-self.view.x * 2.0 * half * aspect, -self.view.y * 2.0 * half, 0.0);
+        let shift = Vec3::new(-(self.view.x + self.cam.x) * 2.0 * half * aspect, -(self.view.y + self.cam.y) * 2.0 * half, 0.0);
         let look = self.center + shift;
         let eye = look + Vec3::new(0.0, 0.0, -dist);
         let proj = glam::camera::lh::proj::directx::perspective(fov, aspect, dist * 0.1, dist * 3.0);
-        let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::Y);
+        let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::new(self.cam.roll.sin(), self.cam.roll.cos(), 0.0));
         (proj * view, eye)
     }
 

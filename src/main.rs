@@ -396,6 +396,9 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
             anim.look_at(x, y);
         }
     }
+    if std::env::var("SPIN").is_ok() {
+        anim.spin(1.0);
+    }
     // step through time so the cloth and hair have settled like they would on screen
     let steps = (secs * 30.0) as u32;
     for i in 0..steps {
@@ -404,6 +407,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);
     renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
+    renderer.cam = anim.camera(t0 + Duration::from_secs_f32(secs));
 
     let (w, h) = (1080u32, 1350u32);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
@@ -522,9 +526,11 @@ impl App {
         let (key, names) = self.cfg.desktop_rule(index, name);
         let names = names.to_vec();
         if let Some(n) = self.pick(key, &names) {
-            self.set_pose(n);
+            let cur = self.anim.current(Instant::now());
+            self.anim.go_for(&n, &cur, 1.4);
+            self.pose_name = n;
         }
-        self.anim.slide(dir as f32);
+        self.anim.spin(dir as f32);
     }
 
     fn pick(&mut self, key: usize, names: &[String]) -> Option<String> {
@@ -641,6 +647,7 @@ impl App {
         let busy = self.anim.update(now, &mut self.mats);
         self.gpu.renderer.set_skin(&self.mats);
         self.gpu.renderer.set_morphs(&self.anim.weights(now));
+        self.gpu.renderer.cam = self.anim.camera(now);
 
         let frame = match self.gpu.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,

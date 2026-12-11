@@ -19,7 +19,7 @@ pub struct PhysCfg {
 
 impl Default for PhysCfg {
     fn default() -> Self {
-        PhysCfg { enabled: true, gravity: 0.0, drag: 14.0, hair: 40.0, skirt: 50.0, jacket: 60.0, cloth: 45.0 }
+        PhysCfg { enabled: true, gravity: 0.0, drag: 14.0, hair: 40.0, skirt: 80.0, jacket: 90.0, cloth: 45.0 }
     }
 }
 
@@ -126,14 +126,15 @@ impl Phys {
                 nd.prev = rest_tail;
                 nd.ready = true;
             }
-            let k = match nd.family {
-                Family::Hair => cfg.hair,
-                Family::Skirt => cfg.skirt,
-                Family::Jacket => cfg.jacket,
-                Family::Cloth => cfg.cloth,
+            // columns of the skirt and jacket are independent chains, so they only get a small swing
+            let (k, limit, inertia) = match nd.family {
+                Family::Hair => (cfg.hair, 0.5, 0.8),
+                Family::Skirt => (cfg.skirt, 0.035, 0.5),
+                Family::Jacket => (cfg.jacket, 0.05, 0.5),
+                Family::Cloth => (cfg.cloth, 0.25, 0.7),
             };
             for _ in 0..subs {
-                let vel = (nd.tail - nd.prev) * (1.0 - cfg.drag * h).clamp(0.0, 1.0) * 0.8;
+                let vel = (nd.tail - nd.prev) * (1.0 - cfg.drag * h).clamp(0.0, 1.0) * inertia;
                 nd.prev = nd.tail;
                 nd.tail += vel + (k * (rest_tail - nd.tail) + gravity) * h * h;
                 let d = nd.tail - head;
@@ -145,8 +146,8 @@ impl Phys {
             let from = rp * nd.rest_dir;
             let mut delta = Quat::from_rotation_arc(from, dir);
             let (axis, angle) = delta.to_axis_angle();
-            if angle > 0.4 {
-                delta = Quat::from_axis_angle(axis, 0.4);
+            if angle > limit {
+                delta = Quat::from_axis_angle(axis, limit);
             }
             let rb = delta * rp;
             pose.rot[nd.bone] = rp.inverse() * rb;
