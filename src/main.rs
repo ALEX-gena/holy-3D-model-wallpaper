@@ -36,6 +36,10 @@ use smithay_client_toolkit::{
     seat::{Capability, SeatHandler, SeatState},
     shell::{
         WaylandSurface,
+        xdg::{
+            XdgShell,
+            window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
+        },
         wlr_layer::{
             Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
             LayerSurfaceConfigure,
@@ -43,11 +47,19 @@ use smithay_client_toolkit::{
     },
 };
 
+// kept alive for as long as the app runs
+#[allow(dead_code)]
+enum Shell {
+    Layer(LayerSurface),
+    Window(Window),
+}
+
 struct App {
     registry: RegistryState,
     outputs: OutputState,
     seats: SeatState,
-    layer: LayerSurface,
+    _shell: Shell,
+    clear: wgpu::Color,
     gpu: Gpu,
     cfg: config::Config,
     anim: anim::Anim,
@@ -94,43 +106,60 @@ fn main() -> Result<()> {
     let qh = queue.handle();
 
     let compositor = CompositorState::bind(&globals, &qh).context("wl_compositor missing")?;
-    let layer_shell = LayerShell::bind(&globals, &qh).context("layer shell missing")?;
-
     let wl_surface = compositor.create_surface(&qh);
-    let layer = layer_shell.create_layer_surface(
-        &qh,
-        wl_surface,
-        Layer::Background,
-        Some("holy-wallpaper"),
-        None,
-    );
-    layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
-    layer.set_exclusive_zone(-1);
-    layer.set_keyboard_interactivity(KeyboardInteractivity::None);
-    layer.set_size(0, 0);
 
-    // render at the real pixel size instead of letting the compositor stretch a smaller buffer
-    let fractional = globals
-        .bind::<WpFractionalScaleManagerV1, _, _>(&qh, 1..=1, ())
-        .ok()
-        .map(|m| m.get_fractional_scale(layer.wl_surface(), &qh, ()));
-    let viewport = globals
-        .bind::<WpViewporter, _, _>(&qh, 1..=1, ())
-        .ok()
-        .map(|v| v.get_viewport(layer.wl_surface(), &qh, ()));
-    layer.commit();
+    // "window" runs as an ordinary xdg toplevel, which is how the Plasma plugin hosts it
+    let window_mode = args.first().map(String::as_str) == Some("window");
+    let (shell, surface, fractional, viewport, clear) = if window_mode {
+        let xdg = XdgShell::bind(&globals, &qh).context("xdg shell missing")?;
+        let window = xdg.create_window(wl_surface, WindowDecorations::None, &qh);
+        window.set_title("holy-wallpaper");
+        window.set_app_id("holy-wallpaper");
+        let surface = window.wl_surface().clone();
+        window.commit();
+        let clear = wgpu::Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 };
+        (Shell::Window(window), surface, None, None, clear)
+    } else {
+        let layer_shell = LayerShell::bind(&globals, &qh).context("layer shell missing")?;
+        let layer = layer_shell.create_layer_surface(
+            &qh,
+            wl_surface,
+            Layer::Background,
+            Some("holy-wallpaper"),
+            None,
+        );
+        layer.set_anchor(Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT);
+        layer.set_exclusive_zone(-1);
+        layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+        layer.set_size(0, 0);
+
+        // render at the real pixel size instead of letting the compositor stretch a smaller buffer
+        let fractional = globals
+            .bind::<WpFractionalScaleManagerV1, _, _>(&qh, 1..=1, ())
+            .ok()
+            .map(|m| m.get_fractional_scale(layer.wl_surface(), &qh, ()));
+        let viewport = globals
+            .bind::<WpViewporter, _, _>(&qh, 1..=1, ())
+            .ok()
+            .map(|v| v.get_viewport(layer.wl_surface(), &qh, ()));
+        let surface = layer.wl_surface().clone();
+        layer.commit();
+        let clear = wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 };
+        (Shell::Layer(layer), surface, fractional, viewport, clear)
+    };
 
     let cfg = config::Config::load()?;
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let anim = anim::Anim::new(&model.bones, &cfg);
-    let gpu = init_gpu(&conn, &layer, &model, model_path.parent().unwrap(), cfg.msaa)?;
+    let gpu = init_gpu(&conn, &surface, &model, model_path.parent().unwrap(), cfg.msaa)?;
 
     let mut app = App {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
         seats: SeatState::new(&globals, &qh),
-        layer,
+        _shell: shell,
+        clear,
         gpu,
         pose_name: cfg.default.clone(),
         cfg,
@@ -201,7 +230,7 @@ fn info(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &std::path::Path, msaa: u32) -> Result<Gpu> {
+fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, dir: &std::path::Path, msaa: u32) -> Result<Gpu> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -210,7 +239,7 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &s
         NonNull::new(conn.backend().display_ptr() as *mut _).context("null display")?,
     ));
     let window = RawWindowHandle::Wayland(WaylandWindowHandle::new(
-        NonNull::new(layer.wl_surface().id().as_ptr() as *mut _).context("null surface")?,
+        NonNull::new(wl.id().as_ptr() as *mut _).context("null surface")?,
     ));
     let surface = unsafe {
         instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
@@ -376,6 +405,15 @@ impl App {
         self.pose_name = name;
     }
 
+    fn on_configure(&mut self, w: u32, h: u32) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        self.logical = (w, h);
+        self.apply_size();
+        self.configured = true;
+    }
+
     fn apply_size(&mut self) {
         let (lw, lh) = self.logical;
         self.size = match &self.viewport {
@@ -429,7 +467,7 @@ impl App {
             _ => return idle,
         };
         let view = frame.texture.create_view(&Default::default());
-        self.gpu.renderer.draw(&view, self.size, wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 });
+        self.gpu.renderer.draw(&view, self.size, self.clear);
         self.gpu.renderer.present(frame);
 
         if busy { Duration::from_millis(1) } else { idle }
@@ -450,12 +488,25 @@ impl LayerShellHandler for App {
         _: u32,
     ) {
         let (w, h) = configure.new_size;
-        if w == 0 || h == 0 {
-            return;
-        }
-        self.logical = (w, h);
-        self.apply_size();
-        self.configured = true;
+        self.on_configure(w, h);
+    }
+}
+
+impl WindowHandler for App {
+    fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
+        self.exit = true;
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        configure: WindowConfigure,
+        _: u32,
+    ) {
+        let (w, h) = configure.new_size;
+        self.on_configure(w.map_or(1280, |v| v.get()), h.map_or(800, |v| v.get()));
     }
 }
 
