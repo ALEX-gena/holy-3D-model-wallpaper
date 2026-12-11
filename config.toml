@@ -473,6 +473,7 @@ index = 1
 pose = ["idle", "relax"]
 
 [poses.loom]
+stare = 12
 shots = []
 "首" = [10, -4, 6]
 "頭" = [12, -8, 12]

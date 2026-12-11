@@ -112,6 +112,8 @@ pub struct PoseDef {
     // "shy" makes the eyes and head lead and the arms follow late
     pub timing: Option<String>,
     pub duration: Option<f32>,
+    // seconds to look straight out of the screen instead of at the cursor
+    pub stare: Option<f32>,
     // how the head and spine ease in as the pose lands: head pitch, head tilt, spine pitch
     pub settle: Option<[f32; 3]>,
     #[serde(default)]

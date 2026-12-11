@@ -53,6 +53,8 @@ pub struct Anim {
     neck: Option<usize>,
     look: Cell<crate::config::Look>,
     look_target: Cell<[f32; 2]>,
+    stares: HashMap<String, f32>,
+    stare_until: Cell<Option<Instant>>,
     // eye x, eye y, head x, head y
     look_cur: Cell<[f32; 4]>,
     look_at: Cell<Instant>,
@@ -145,6 +147,7 @@ impl Anim {
         let mut shots = HashMap::new();
         let mut settles = HashMap::new();
         let mut timings = HashMap::new();
+        let mut stares = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -171,6 +174,9 @@ impl Anim {
             shots.insert(name.clone(), def.shots.iter().filter_map(|n| Kind::parse(n).or_else(|| { eprintln!("pose {name}: unknown shot {n}"); None })).collect::<Vec<_>>());
             let c = def.cam;
             cams.insert(name.clone(), Cam { zoom: c.zoom, x: c.x, y: c.y, roll: 0.0, yaw: c.yaw.to_radians(), pitch: c.pitch.to_radians(), rise: 0.0 });
+            if let Some(d) = def.stare {
+                stares.insert(name.clone(), d);
+            }
             timings.insert(name.clone(), (def.timing.as_deref() == Some("shy"), def.duration));
             settles.insert(name.clone(), def.settle.unwrap_or(DEFAULT_SETTLE));
             faces.insert(name.clone(), f);
@@ -209,6 +215,8 @@ impl Anim {
             neck: skel.find("首"),
             look: Cell::new(cfg.look),
             look_target: Cell::new([0.0; 2]),
+            stares,
+            stare_until: Cell::new(None),
             look_cur: Cell::new([0.0; 4]),
             look_at: Cell::new(now),
             spin: Cell::new((ago, 0.0)),
@@ -254,6 +262,7 @@ impl Anim {
 
     pub fn go(&mut self, name: &str, cur: &Pose) {
         let (slow, dur) = self.timings.get(name).copied().unwrap_or((false, None));
+        self.stare_until.set(self.stares.get(name).map(|d| Instant::now() + std::time::Duration::from_secs_f32(*d)));
         self.slow.set(slow);
         self.go_for(name, cur, dur.unwrap_or(self.transition));
         self.slow.set(slow);
@@ -596,7 +605,8 @@ impl Anim {
             return false;
         }
         let dt = (now - self.look_at.replace(now)).as_secs_f32().clamp(0.0, 0.25);
-        let t = self.look_target.get();
+        let staring = self.stare_until.get().is_some_and(|u| now < u);
+        let t = if staring { [0.0, 0.0] } else { self.look_target.get() };
         let mut c = self.look_cur.get();
         let ke = 1.0 - (-l.eye_speed * dt).exp();
         let kh = 1.0 - (-l.head_speed * dt).exp();
