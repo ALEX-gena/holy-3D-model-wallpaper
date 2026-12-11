@@ -114,6 +114,10 @@ pub struct PoseDef {
     pub duration: Option<f32>,
     // seconds to look straight out of the screen instead of at the cursor
     pub stare: Option<f32>,
+    // a stronger face that shows for an instant when the pose starts and relaxes into the normal one
+    #[serde(default)]
+    pub accent: HashMap<String, f32>,
+    pub accent_secs: Option<f32>,
     // how the head and spine ease in as the pose lands: head pitch, head tilt, spine pitch
     pub settle: Option<[f32; 3]>,
     #[serde(default)]

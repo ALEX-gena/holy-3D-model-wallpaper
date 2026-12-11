@@ -34,6 +34,9 @@ pub struct Anim {
     face_from: Vec<f32>,
     face_to: Vec<f32>,
     blink: Option<usize>,
+    micro: [Option<usize>; 3],
+    accents: HashMap<String, (Vec<f32>, f32)>,
+    accent: (Vec<f32>, f32),
     from: Pose,
     to: Pose,
     start: Instant,
@@ -148,6 +151,7 @@ impl Anim {
         let mut settles = HashMap::new();
         let mut timings = HashMap::new();
         let mut stares = HashMap::new();
+        let mut accents = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -179,6 +183,16 @@ impl Anim {
             }
             timings.insert(name.clone(), (def.timing.as_deref() == Some("shy"), def.duration));
             settles.insert(name.clone(), def.settle.unwrap_or(DEFAULT_SETTLE));
+            if !def.accent.is_empty() {
+                let mut a = vec![0.0; morphs.len()];
+                for (morph, w) in &def.accent {
+                    match morphs.iter().position(|m| m.name == *morph) {
+                        Some(i) => a[i] = *w,
+                        None => eprintln!("pose {name}: unknown morph {morph}"),
+                    }
+                }
+                accents.insert(name.clone(), (a, def.accent_secs.unwrap_or(0.9)));
+            }
             faces.insert(name.clone(), f);
             for (bone, deg) in &bones {
                 match skel.find(bone) {
@@ -201,6 +215,9 @@ impl Anim {
         Self {
             root: skel.find("全ての親"),
             blink: morphs.iter().position(|m| m.name == "まばたき"),
+            micro: ["口角上げ", "困る", "瞳大"].map(|n| morphs.iter().position(|m| m.name == n)),
+            accents,
+            accent: (Vec::new(), 1.0),
             faces,
             face_from: face.clone(),
             face_to: face,
@@ -278,6 +295,7 @@ impl Anim {
         self.from = cur.clone();
         self.to = target.clone();
         self.face_from = self.face_at(Instant::now());
+        self.accent = self.accents.get(name).cloned().unwrap_or((Vec::new(), 1.0));
         if let Some(f) = self.faces.get(name) {
             self.face_to = f.clone();
         }
@@ -313,16 +331,49 @@ impl Anim {
     // morph weights for this frame, with an occasional blink on top
     pub fn weights(&self, now: Instant) -> Vec<f32> {
         let mut w = self.face_at(now);
-        if let (Some(i), true) = (self.blink, !w.is_empty()) {
+        if w.is_empty() {
+            return w;
+        }
+        let since = (now - self.start).as_secs_f32();
+        let (acc, secs) = &self.accent;
+        if !acc.is_empty() {
+            // up fast, then slowly into the normal face
+            let env = if since < 0.12 { since / 0.12 } else { 1.0 - smoother((since - 0.12) / secs) };
+            for (x, a) in w.iter_mut().zip(acc) {
+                *x = (*x + a * env).min(1.0);
+            }
+        }
+        // the face never sits perfectly still
+        let t = (now - self.t0).as_secs_f32();
+        let drift = [0.07 * (t * TAU / 9.0).sin(), 0.05 * (t * TAU / 13.0 + 1.0).sin().max(0.0), 0.06 * (t * TAU / 11.0 + 2.0).sin().max(0.0)];
+        for (m, d) in self.micro.iter().zip(drift) {
+            if let Some(i) = m {
+                w[*i] = (w[*i] + d).clamp(0.0, 1.0);
+            }
+        }
+        if let Some(i) = self.blink {
             w[i] = w[i].max(self.blink_at(now));
         }
         w
     }
 
+    // blinks at uneven gaps, sometimes twice, and always one as the pose changes
     fn blink_at(&self, now: Instant) -> f32 {
+        let lid = |x: f32| if (0.0..1.0).contains(&x) { 1.0 - (2.0 * x - 1.0).abs() } else { 0.0 };
+        let since = (now - self.start).as_secs_f32();
+        let mut b = lid((since - 0.45) / 0.17);
         let t = (now - self.t0).as_secs_f32();
-        let x = (t % 4.7) / 0.18;
-        if x < 1.0 { 1.0 - (2.0 * x - 1.0).abs() } else { 0.0 }
+        let slot = (t / 3.2).floor();
+        let h = |k: f32| ((slot * 12.9898 + k * 78.233).sin() * 43758.547).fract().abs();
+        if h(1.0) > 0.18 {
+            let at = 0.3 + 2.4 * h(2.0);
+            let x = t - slot * 3.2 - at;
+            b = b.max(lid(x / 0.17));
+            if h(3.0) < 0.22 {
+                b = b.max(lid((x - 0.27) / 0.17));
+            }
+        }
+        b
     }
 
     // returns true while something is moving fast enough to need a high frame rate

@@ -41,9 +41,9 @@ desktop_default = ["look_side", "happy", "wave", "relax", "playful", "stretch", 
 "首" = [0, -2, 1]
 "左腕" = [0, 0, -60]
 "右腕" = [0, 0, 64]
+
 [poses.idle.face]
 "口角上げ" = 0.3
-
 [poses.relax]
 shots = ["arc", "s_curve"]
 "上半身" = [0, 0, -5]
@@ -59,6 +59,7 @@ shots = ["arc", "s_curve"]
 "右ひじ" = [0, -6, 0]
 [poses.relax.face]
 "口角上げ" = 0.4
+"なごみ" = 0.25
 [poses.relax.move]
 "センター" = [0.45, -0.1, 0]
 "右足首" = [0.15, 0.12, 0]
@@ -77,6 +78,7 @@ shots = ["high"]
 "右ひじ" = [0, -40, 0]
 [poses.look_down.face]
 "なごみ" = 0.3
+"下" = 0.3
 [poses.look_down.cam]
 zoom = 1.04
 pitch = 6
@@ -94,6 +96,7 @@ shots = ["arc", "s_curve"]
 "左ひじ" = [0, 14, 0]
 [poses.look_side.face]
 "口角上げ" = 0.2
+"瞳小" = 0.15
 [poses.look_side.cam]
 zoom = 1.03
 yaw = 12
@@ -110,6 +113,7 @@ shots = ["low", "arc"]
 "左ひじ" = [0, 20, 0]
 [poses.lean.face]
 "口角上げ" = 0.5
+"じと目" = 0.2
 [poses.lean.move]
 "センター" = [-0.4, -0.08, 0]
 [poses.lean.cam]
@@ -118,6 +122,7 @@ yaw = -9
 pitch = 3
 
 [poses.happy]
+accent_secs = 0.7
 settle = [2.0, 0.0, -0.5]
 shots = ["dolly", "face", "flash"]
 "首" = [-1, 3, 3]
@@ -133,6 +138,9 @@ shots = ["dolly", "face", "flash"]
 [poses.happy.face]
 "笑い" = 1
 "口角上げ" = 1
+[poses.happy.accent]
+"あ" = 0.6
+"瞳大" = 0.5
 [poses.happy.move]
 "センター" = [0, -0.05, 0]
 [poses.happy.cam]
@@ -141,6 +149,7 @@ yaw = -6
 pitch = 2
 
 [poses.joy]
+accent_secs = 1.0
 shots = ["dolly", "truck", "arc"]
 "左人指１" = [0, 0, -60]
 "左人指２" = [0, 0, -66]
@@ -174,6 +183,9 @@ shots = ["dolly", "truck", "arc"]
 "笑い" = 1
 "口角上げ" = 1
 "瞳大" = 0.5
+[poses.joy.accent]
+"星目" = 0.7
+"あ" = 0.5
 [poses.joy.move]
 "センター" = [0, 0.05, 0]
 [poses.joy.cam]
@@ -182,6 +194,7 @@ yaw = 8
 pitch = 3
 
 [poses.shy]
+accent_secs = 1.0
 timing = "shy"
 duration = 0.9
 settle = [-5.0, 2.0, 2.5]
@@ -200,6 +213,10 @@ shots = ["soft", "face"]
 "照れ" = 1
 "困る" = 0.6
 "口横縮げ" = 0.3
+"下" = 0.25
+[poses.shy.accent]
+"びっくり" = 0.35
+"瞳小" = 0.4
 [poses.shy.move]
 "センター" = [0.1, -0.05, 0]
 "左足首" = [-0.2, 0, 0]
@@ -211,6 +228,7 @@ pitch = 7
 y = -0.02
 
 [poses.tsundere]
+accent_secs = 0.8
 timing = "shy"
 duration = 0.9
 settle = [-1.5, -2.0, 0.0]
@@ -230,6 +248,10 @@ shots = ["soft", "arc"]
 "怒り" = 0.35
 "じと目" = 0.5
 "口角下げ" = 0.4
+[poses.tsundere.accent]
+"怒り" = 0.5
+"う" = 0.3
+"怒" = 0.6
 [poses.tsundere.move]
 "センター" = [-0.2, 0, 0]
 [poses.tsundere.cam]
@@ -238,6 +260,7 @@ yaw = -10
 pitch = 2
 
 [poses.surprised]
+accent_secs = 0.7
 settle = [2.5, 0.0, -1.0]
 shots = ["flash", "low"]
 "左人指１" = [0, 0, 6]
@@ -272,6 +295,11 @@ shots = ["flash", "low"]
 "びっくり" = 0.8
 "お" = 0.25
 "瞳小" = 0.5
+"汗" = 0.4
+[poses.surprised.accent]
+"びっくり" = 0.2
+"お" = 0.4
+"////" = 0.7
 [poses.surprised.move]
 "センター" = [0, 0.04, 0]
 [poses.surprised.cam]
@@ -279,6 +307,7 @@ zoom = 1.1
 pitch = -2
 
 [poses.annoyed]
+accent_secs = 0.8
 settle = [-2.0, 0.0, 0.5]
 shots = ["low", "flash"]
 "首" = [0, 3, -2]
@@ -296,6 +325,9 @@ shots = ["low", "flash"]
 "じと目" = 0.8
 "怒り" = 0.4
 "口角下げ" = 0.5
+[poses.annoyed.accent]
+"怒り" = 0.5
+"怒" = 0.8
 [poses.annoyed.move]
 "センター" = [0.45, -0.05, 0]
 [poses.annoyed.cam]
@@ -304,6 +336,7 @@ yaw = 8
 pitch = -3
 
 [poses.sleepy]
+accent_secs = 1.4
 settle = [-6.0, 2.0, 2.0]
 shots = ["high", "soft"]
 "首" = [-6, 2, 4]
@@ -320,6 +353,8 @@ shots = ["high", "soft"]
 [poses.sleepy.face]
 "なごみ" = 1
 "あ" = 0.12
+[poses.sleepy.accent]
+"あ" = 0.5
 [poses.sleepy.move]
 "センター" = [0.25, -0.18, 0]
 [poses.sleepy.cam]
@@ -329,6 +364,7 @@ pitch = 5
 y = -0.015
 
 [poses.wave]
+accent_secs = 0.7
 settle = [-1.0, 0.0, 0.0]
 shots = ["hands", "arc"]
 "右人指１" = [0, 0, -4]
@@ -353,12 +389,16 @@ shots = ["hands", "arc"]
 [poses.wave.face]
 "笑い" = 0.6
 "口角上げ" = 1
+[poses.wave.accent]
+"あ" = 0.4
+"瞳大" = 0.4
 [poses.wave.cam]
 zoom = 0.96
 yaw = -7
 x = 0.01
 
 [poses.curious]
+accent_secs = 0.8
 settle = [0.0, 5.0, 0.0]
 shots = ["truck", "arc"]
 "首" = [2, 5, 6]
@@ -373,6 +413,9 @@ shots = ["truck", "arc"]
 "瞳大" = 0.5
 "口角上げ" = 0.3
 "お" = 0.1
+[poses.curious.accent]
+"上" = 0.5
+"びっくり" = 0.25
 [poses.curious.move]
 "センター" = [-0.2, 0, 0.1]
 [poses.curious.cam]
@@ -381,6 +424,7 @@ yaw = 7
 pitch = 2
 
 [poses.playful]
+accent_secs = 0.7
 shots = ["flash", "truck", "face"]
 "右人指１" = [0, 0, -4]
 "右人指２" = [0, 0, 0]
@@ -407,6 +451,9 @@ shots = ["flash", "truck", "face"]
 "口角上げ" = 1
 "ぺろっ" = 0.7
 "笑い" = 0.3
+[poses.playful.accent]
+"瞳大" = 0.5
+"あ" = 0.3
 [poses.playful.move]
 "センター" = [-0.35, -0.05, 0]
 [poses.playful.cam]
@@ -415,6 +462,7 @@ yaw = -8
 pitch = 2
 
 [poses.hip]
+accent_secs = 0.8
 shots = ["low", "arc"]
 "首" = [0, -3, 3]
 "頭" = [3, -6, 6]
@@ -430,7 +478,10 @@ shots = ["low", "arc"]
 "左ひじ" = [0, 14, 0]
 [poses.hip.face]
 "口角上げ" = 0.8
-"笑い" = 0.4
+"笑い" = 0.3
+"じと目" = 0.25
+[poses.hip.accent]
+"瞳大" = 0.3
 [poses.hip.move]
 "センター" = [-0.4, -0.05, 0]
 "左足首" = [0.1, 0, 0.1]
@@ -440,6 +491,7 @@ yaw = -7
 pitch = 2
 
 [poses.stretch]
+accent_secs = 1.2
 shots = ["reveal", "low"]
 "首" = [3, 0, 0]
 "頭" = [6, 0, 0]
@@ -453,6 +505,8 @@ shots = ["reveal", "low"]
 "右ひじ" = [0, -10, 0]
 [poses.stretch.face]
 "なごみ" = 1
+"あ" = 0.45
+[poses.stretch.accent]
 "あ" = 0.45
 [poses.stretch.move]
 "センター" = [0, 0.03, 0]
@@ -473,6 +527,7 @@ index = 1
 pose = ["idle", "relax"]
 
 [poses.loom]
+accent_secs = 0.9
 stare = 12
 shots = []
 "首" = [10, -4, 6]
@@ -491,6 +546,10 @@ shots = []
 "口角上げ" = 1
 "じと目" = 0.45
 "笑い" = 0.2
+"口横広げ" = 0.2
+[poses.loom.accent]
+"びっくり" = 0.2
+"瞳小" = 0.4
 [poses.loom.move]
 "センター" = [0.3, -0.05, 0]
 [poses.loom.cam]
@@ -499,6 +558,7 @@ yaw = -14
 pitch = -34
 
 [poses.skirt_shy]
+accent_secs = 1.0
 shots = []
 "首" = [-5, 2, 6]
 "頭" = [-8, 4, 12]
@@ -517,6 +577,11 @@ shots = []
 "照れ" = 1
 "困る" = 0.7
 "口横縮げ" = 0.3
+"下" = 0.2
+[poses.skirt_shy.accent]
+"びっくり" = 0.5
+"瞳小" = 0.6
+"汗" = 0.7
 [poses.skirt_shy.move]
 "左足首" = [0.25, 0, 0]
 "右足首" = [-0.25, 0, 0]
@@ -526,6 +591,7 @@ yaw = 6
 pitch = -10
 
 [poses.peace_high]
+accent_secs = 0.8
 shots = []
 "右人指１" = [0, 0, -4]
 "右人指２" = [0, 0, 0]
@@ -550,6 +616,9 @@ shots = []
 "ウィンク右" = 1
 "口角上げ" = 1
 "笑い" = 0.3
+[poses.peace_high.accent]
+"星目" = 0.5
+"瞳大" = 0.4
 [poses.peace_high.move]
 "センター" = [-0.3, -0.05, 0]
 [poses.peace_high.cam]
@@ -558,6 +627,7 @@ yaw = -6
 pitch = 25
 
 [poses.back_look]
+accent_secs = 0.8
 shots = ["arc", "s_curve"]
 "首" = [0, -28, 3]
 "頭" = [-2, -34, 6]
@@ -573,6 +643,8 @@ shots = ["arc", "s_curve"]
 [poses.back_look.face]
 "口角上げ" = 0.6
 "照れ" = 0.4
+[poses.back_look.accent]
+"瞳大" = 0.4
 [poses.back_look.move]
 "センター" = [0.1, 0, 0]
 [poses.back_look.cam]
@@ -581,6 +653,7 @@ yaw = 0
 pitch = 1
 
 [poses.brow_hand]
+accent_secs = 0.7
 shots = ["soft", "face"]
 "右人指１" = [0, 0, -4]
 "右人指２" = [0, 0, 0]
@@ -603,11 +676,14 @@ shots = ["soft", "face"]
 [poses.brow_hand.face]
 "瞳大" = 0.4
 "口角上げ" = 0.5
+[poses.brow_hand.accent]
+"びっくり" = 0.3
 [poses.brow_hand.cam]
 zoom = 1.04
 yaw = -8
 
 [poses.hands_back]
+accent_secs = 0.7
 shots = ["arc", "truck"]
 "首" = [-1, 0, 3]
 "頭" = [3, 0, 6]
@@ -623,6 +699,8 @@ shots = ["arc", "truck"]
 "笑い" = 0.5
 "口角上げ" = 1
 "瞳大" = 0.3
+[poses.hands_back.accent]
+"瞳大" = 0.4
 [poses.hands_back.move]
 "センター" = [0, -0.04, 0.1]
 [poses.hands_back.cam]
@@ -631,6 +709,7 @@ yaw = 7
 pitch = 3
 
 [poses.think]
+accent_secs = 0.8
 settle = [0.0, 3.0, 0.0]
 shots = ["face", "soft"]
 "右人指１" = [0, 0, -4]
@@ -655,12 +734,16 @@ shots = ["face", "soft"]
 "困る" = 0.25
 "口横縮げ" = 0.3
 "上" = 0.4
+"口角下げ" = 0.15
+[poses.think.accent]
+"瞳小" = 0.3
 [poses.think.cam]
 zoom = 1.06
 yaw = -8
 pitch = 2
 
 [poses.cover_face]
+accent_secs = 1.0
 timing = "shy"
 duration = 0.9
 settle = [-4.0, 2.0, 2.0]
@@ -675,6 +758,10 @@ shots = ["face", "soft"]
 [poses.cover_face.face]
 "照れ" = 1
 "困る" = 0.4
+"涙" = 0.3
+[poses.cover_face.accent]
+"びっくり" = 0.4
+"汗" = 0.6
 [poses.cover_face.move]
 "左足首" = [0.2, 0, 0]
 "右足首" = [-0.2, 0, 0]
@@ -684,6 +771,7 @@ yaw = 6
 pitch = 4
 
 [poses.low_shy]
+accent_secs = 1.0
 shots = []
 "首" = [8, -3, 6]
 "頭" = [10, -8, 12]
@@ -701,6 +789,10 @@ shots = []
 "照れ" = 1
 "困る" = 0.7
 "口横縮げ" = 0.3
+[poses.low_shy.accent]
+"びっくり" = 0.45
+"瞳小" = 0.5
+"汗" = 0.7
 [poses.low_shy.move]
 "センター" = [0.35, 0, 0]
 "左足首" = [0.25, 0, 0]
@@ -712,6 +804,7 @@ pitch = -36
 
 
 [poses.high_shy]
+accent_secs = 1.0
 settle = [-5.0, 2.0, 2.5]
 shots = []
 "首" = [2, -4, 3]
@@ -726,8 +819,11 @@ shots = []
 "右ひじ" = [0, -92, 0]
 [poses.high_shy.face]
 "照れ" = 1
-"困る" = 0.6
+"困る" = 0.5
 "口横縮げ" = 0.3
+[poses.high_shy.accent]
+"びっくり" = 0.4
+"汗" = 0.5
 [poses.high_shy.move]
 "センター" = [0.1, -0.05, 0]
 "左足首" = [-0.2, 0, 0]
@@ -740,6 +836,7 @@ y = -0.02
 
 
 [poses.high_wave]
+accent_secs = 0.8
 settle = [-1.0, 0.0, 0.0]
 shots = []
 "右人指１" = [0, 0, -4]
@@ -762,14 +859,18 @@ shots = []
 "左腕" = [0, 0, -58]
 "左ひじ" = [0, 14, 0]
 [poses.high_wave.face]
-"笑い" = 0.6
+"笑い" = 0.5
 "口角上げ" = 1
+[poses.high_wave.accent]
+"あ" = 0.5
+"星目" = 0.4
 [poses.high_wave.cam]
 zoom = 1.0
 pitch = 26
 yaw = -6
 
 [poses.sleeve_mouth]
+accent_secs = 0.9
 timing = "shy"
 duration = 0.9
 settle = [-4.0, 2.0, 2.0]
@@ -784,6 +885,9 @@ shots = ["soft", "face"]
 [poses.sleeve_mouth.face]
 "照れ" = 0.8
 "口横縮げ" = 0.3
+"下" = 0.2
+[poses.sleeve_mouth.accent]
+"びっくり" = 0.25
 [poses.sleeve_mouth.move]
 "センター" = [-0.2, 0, 0]
 [poses.sleeve_mouth.cam]
@@ -792,6 +896,7 @@ yaw = 8
 pitch = 3
 
 [poses.finger_poke]
+accent_secs = 0.9
 timing = "shy"
 duration = 0.9
 settle = [-5.0, 2.0, 2.0]
@@ -810,6 +915,10 @@ shots = ["soft", "high"]
 [poses.finger_poke.face]
 "照れ" = 0.8
 "口横縮げ" = 0.4
+"下" = 0.4
+[poses.finger_poke.accent]
+"びっくり" = 0.2
+"汗" = 0.5
 [poses.finger_poke.move]
 "左足首" = [0.2, 0, 0]
 "右足首" = [-0.2, 0, 0]
@@ -845,6 +954,7 @@ x = [0.9, 1.0]
 pose = ["wave", "playful", "happy"]
 
 [poses.pat]
+accent_secs = 0.6
 timing = "shy"
 duration = 0.7
 settle = [-3.0, 3.0, 1.0]
@@ -862,11 +972,14 @@ shots = ["soft"]
 "笑い" = 0.9
 "照れ" = 0.7
 "口角上げ" = 0.6
+[poses.pat.accent]
+"はぅ" = 0.5
 [poses.pat.cam]
 zoom = 1.06
 pitch = 4
 
 [poses.hand_shy]
+accent_secs = 0.8
 timing = "shy"
 duration = 0.8
 settle = [-3.0, 2.0, 1.0]
@@ -880,12 +993,16 @@ shots = []
 "右腕" = [26, 0, 56]
 "左ひじ" = [0, 70, 0]
 "右ひじ" = [0, -70, 0]
+
 [poses.hand_shy.face]
 "照れ" = 0.9
 "困る" = 0.4
 "口横縮げ" = 0.3
-
+[poses.hand_shy.accent]
+"びっくり" = 0.5
+"汗" = 0.5
 [poses.ticklish]
+accent_secs = 0.8
 timing = "shy"
 duration = 0.5
 settle = [2.0, 4.0, -1.0]
@@ -901,6 +1018,9 @@ shots = []
 "左ひじ" = [0, 30, 0]
 "右ひじ" = [0, -20, 0]
 [poses.ticklish.face]
-"びっくり" = 1
+"びっくり" = 0.6
 "照れ" = 0.5
 "口角上げ" = 0.3
+[poses.ticklish.accent]
+"はぅ" = 0.9
+"あ" = 0.5
