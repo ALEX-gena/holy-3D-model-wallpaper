@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Id": "holy.transparent",
+        "Name": "Transparent",
+        "Description": "Leaves the desktop background empty so a layer-shell wallpaper shows through",
+        "Authors": [{ "Name": "John.ALEX-gena" }],
+        "Version": "0.1",
+        "License": "MIT"
+    }
+}
