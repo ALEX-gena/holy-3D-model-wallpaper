@@ -24,6 +24,9 @@ pub struct Config {
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,
+    #[serde(default)]
+    pub desktops: Vec<DesktopRule>,
+    pub desktop_default: Option<Poses>,
     #[serde(skip)]
     pub dir: PathBuf,
 }
@@ -60,6 +63,13 @@ pub struct PoseDef {
 pub struct Rule {
     pub class: String,
     pub title: Option<String>,
+    pub pose: Poses,
+}
+
+#[derive(Deserialize)]
+pub struct DesktopRule {
+    pub index: Option<i32>,
+    pub name: Option<String>,
     pub pose: Poses,
 }
 
@@ -132,6 +142,18 @@ impl Config {
         match hit {
             Some(i) => (i, self.rules[i].pose.names()),
             None => (usize::MAX, self.default.names()),
+        }
+    }
+
+    pub fn desktop_rule(&self, index: i32, name: &str) -> (usize, &[String]) {
+        let hit = self.desktops.iter().position(|d| {
+            d.index.is_none_or(|i| i == index) && d.name.as_ref().is_none_or(|n| n.eq_ignore_ascii_case(name))
+                && (d.index.is_some() || d.name.is_some())
+        });
+        match (hit, &self.desktop_default) {
+            (Some(i), _) => (100_000 + i, self.desktops[i].pose.names()),
+            (None, Some(p)) => (usize::MAX - 1, p.names()),
+            (None, None) => (usize::MAX - 1, &[]),
         }
     }
 }

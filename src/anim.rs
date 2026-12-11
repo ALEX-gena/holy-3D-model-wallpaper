@@ -37,6 +37,7 @@ pub struct Anim {
     // eye x, eye y, head x, head y
     look_cur: Cell<[f32; 4]>,
     look_at: Cell<Instant>,
+    slide: Cell<(Instant, f32)>,
 }
 
 fn euler(d: [f32; 3]) -> Quat {
@@ -102,6 +103,7 @@ impl Anim {
             look_target: Cell::new([0.0; 2]),
             look_cur: Cell::new([0.0; 4]),
             look_at: Cell::new(now),
+            slide: Cell::new((ago, 0.0)),
             skel,
             poses,
             from: to.clone(),
@@ -188,14 +190,25 @@ impl Anim {
         let wave = (k * TAU * 1.6).sin() * decay;
         add(&mut pose, self.spine, [5.0 * wave, 0.0, 0.0]);
         add(&mut pose, self.head, [-8.0 * wave, 0.0, 0.0]);
+        // the desktop slides sideways and drags her along for a moment
+        let (since, dir) = self.slide.get();
+        let sk = (now - since).as_secs_f32();
+        let sd = (-2.6 * sk).exp();
+        let sway = (sk * TAU * 0.8).sin() * sd;
+        add(&mut pose, self.head, [0.0, -dir * 14.0 * sway, 0.0]);
+        add(&mut pose, self.spine, [0.0, 0.0, -dir * 5.0 * sway]);
         if let Some(i) = self.center {
-            pose.pos[i] = Vec3::new(0.0, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
+            pose.pos[i] = Vec3::new(-dir * 1.6 * sway, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
         }
 
         let looking = self.apply_look(&mut pose, now);
 
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || self.blink_at(now) > 0.0 || looking
+        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || sk < 2.5 || self.blink_at(now) > 0.0 || looking
+    }
+
+    pub fn slide(&self, dir: f32) {
+        self.slide.set((Instant::now(), dir));
     }
 
     // x and y are -1..1, positive to the right and downwards

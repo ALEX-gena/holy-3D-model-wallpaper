@@ -64,6 +64,7 @@ struct App {
     cfg: config::Config,
     anim: anim::Anim,
     head: glam::Vec3,
+    desktop_until: Instant,
     mats: Vec<glam::Mat4>,
     pose_name: String,
     window: Option<(String, String)>,
@@ -172,6 +173,7 @@ fn main() -> Result<()> {
         rng: Rng::new(),
         cfg,
         anim,
+        desktop_until: Instant::now(),
         head: model.bones.iter().find(|b| b.name == "頭").map(|b| glam::Vec3::from(b.pos)).unwrap_or_default(),
         mats: Vec::new(),
         size: (0, 0),
@@ -452,7 +454,7 @@ impl App {
         match e {
             dbus::Event::Focus(f) => self.focus(f),
             dbus::Event::Cursor(x, y) => self.cursor(x, y),
-            dbus::Event::Desktop { .. } => {}
+            dbus::Event::Desktop { index, from, count, name } => self.desktop(index, from, count, &name),
         }
     }
 
@@ -474,11 +476,38 @@ impl App {
             return;
         }
         let (key, names) = self.cfg.rule_for(&window.0, &window.1);
-        let name = match names {
-            [] => return,
-            [only] => only.clone(),
+        let names = names.to_vec();
+        self.window = Some(window);
+        // switching desktops also activates a window there, which must not override the desktop pose
+        if Instant::now() < self.desktop_until {
+            return;
+        }
+        if let Some(name) = self.pick(key, &names) {
+            self.set_pose(name);
+        }
+    }
+
+    fn desktop(&mut self, index: i32, from: i32, count: i32, name: &str) {
+        let mut dir = (index - from).signum();
+        // wrapping around the ends is still one step
+        if count > 2 && (index - from).abs() == count - 1 {
+            dir = -dir;
+        }
+        self.desktop_until = Instant::now() + Duration::from_millis(900);
+        let (key, names) = self.cfg.desktop_rule(index, name);
+        let names = names.to_vec();
+        if let Some(n) = self.pick(key, &names) {
+            self.set_pose(n);
+        }
+        self.anim.slide(dir as f32);
+    }
+
+    fn pick(&mut self, key: usize, names: &[String]) -> Option<String> {
+        let n = names.len();
+        Some(match n {
+            0 => return None,
+            1 => names[0].clone(),
             _ => {
-                let n = names.len();
                 let i = match self.cfg.order {
                     config::Order::Sequential => {
                         let c = self.seq.entry(key).or_insert(n - 1);
@@ -496,8 +525,10 @@ impl App {
                 };
                 names[i].clone()
             }
-        };
-        self.window = Some(window);
+        })
+    }
+
+    fn set_pose(&mut self, name: String) {
         if name == self.pose_name {
             return;
         }

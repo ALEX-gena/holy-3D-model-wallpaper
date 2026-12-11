@@ -5,6 +5,8 @@ default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 base = "stand"
+# poses used when the virtual desktop changes
+desktop_default = ["look_side", "happy", "wave", "relax"]
 
 # bone name = [x, y, z] in degrees. Every pose is applied over the base pose.
 [poses.stand]
@@ -121,3 +123,7 @@ pose = ["look_down", "happy", "look_side", "lean", "joy"]
 [[rules]]
 class = "org.kde.konsole"
 pose = ["look_down", "annoyed", "tsundere", "lean"]
+
+[[desktops]]
+index = 1
+pose = ["idle", "relax"]
