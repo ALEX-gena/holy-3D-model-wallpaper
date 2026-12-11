@@ -488,7 +488,7 @@ shots = []
 [poses.loom.cam]
 zoom = 1.0
 yaw = -14
-pitch = -22
+pitch = -34
 
 [poses.skirt_shy]
 shots = []
@@ -696,7 +696,7 @@ shots = []
 [poses.low_shy.cam]
 zoom = 1.0
 yaw = 6
-pitch = -28
+pitch = -36
 
 
 [poses.high_shy]
