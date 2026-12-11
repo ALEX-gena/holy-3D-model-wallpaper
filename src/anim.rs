@@ -365,6 +365,19 @@ impl Anim {
         self.shot_end.set(now + std::time::Duration::from_secs_f32(kind.len() + 0.7));
     }
 
+    // every pose change also settles on a slightly different camera position, kept until the next one
+    fn reframe(&self, pose: &str, now: Instant) {
+        if self.cam_cfg.hold <= 0.0 || self.cams.get(pose).is_some_and(|c| c.pitch.abs() > 0.2) {
+            return;
+        }
+        let side = if self.rand() < 0.5 { -1.0 } else { 1.0 };
+        let yaw = side * (0.12 + 0.28 * self.rand());
+        let pitch = -0.06 + 0.22 * self.rand();
+        let zoom = -0.03 + 0.1 * self.rand();
+        let keep = std::time::Duration::from_secs_f32(self.cam_cfg.hold);
+        self.hold.set((now + keep, [yaw, pitch, zoom]));
+    }
+
     pub fn play(&self, name: &str) {
         if let Some(k) = Kind::parse(name) {
             self.start_shot(k, Instant::now());
@@ -375,7 +388,11 @@ impl Anim {
     pub fn cue(&self, pose: &str) {
         let now = Instant::now();
         let c = &self.cam_cfg;
-        if !c.enabled || now < self.shot_end.get() || self.rand() > c.chance {
+        if !c.enabled {
+            return;
+        }
+        self.reframe(pose, now);
+        if now < self.shot_end.get() || self.rand() > c.chance {
             return;
         }
         let Some(list) = self.shots.get(pose).filter(|l| !l.is_empty()) else { return };

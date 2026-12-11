@@ -17,6 +17,8 @@ pub enum Kind {
     Flash,
     Hands,
     Counter,
+    Dolly,
+    Truck,
 }
 
 fn sm(p: f32) -> f32 {
@@ -50,6 +52,8 @@ impl Kind {
             "flash" => Kind::Flash,
             "hands" => Kind::Hands,
             "counter" => Kind::Counter,
+            "dolly" => Kind::Dolly,
+            "truck" => Kind::Truck,
             _ => return None,
         })
     }
@@ -65,6 +69,8 @@ impl Kind {
             Kind::Soft | Kind::Hands => 3.0,
             Kind::Flash => 2.6,
             Kind::Counter => 2.4,
+            Kind::Dolly => 3.4,
+            Kind::Truck => 3.2,
         }
     }
 
@@ -101,6 +107,11 @@ impl Kind {
                 let e = window(p, 0.0, 0.4, 0.55, 1.0);
                 [d * 0.3 * e, 0.05 * e, 0.0, 0.0, 0.0, 0.12 * e, -0.03 * e]
             }
+            Kind::Dolly => {
+                let e = window(p, 0.0, 0.5, 0.6, 1.0);
+                [d * 0.12 * e, 0.03 * e, 0.0, 0.0, 0.0, 0.1 * e, 0.22 * e]
+            }
+            Kind::Truck => [-d * 0.22 * b, 0.04 * b, 0.0, d * 0.14 * b, 0.0, 0.0, 0.03 * b],
             Kind::Counter => [-d * 1.3 * b, 0.22 * b, -d * 0.04 * b, 0.0, 0.0, 0.0, -0.06 * b],
         }
     }

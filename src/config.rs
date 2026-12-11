@@ -87,7 +87,7 @@ pub struct CameraCfg {
 
 impl Default for CameraCfg {
     fn default() -> Self {
-        CameraCfg { enabled: true, strength: 1.0, chance: 0.7, cooldown: 5.0, spin: vec!["counter".into()], hold: 30.0 }
+        CameraCfg { enabled: true, strength: 1.0, chance: 1.0, cooldown: 2.0, spin: vec!["counter".into()], hold: 30.0 }
     }
 }
 
