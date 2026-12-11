@@ -1,3 +1,5 @@
+mod pmx;
+
 use std::ptr::NonNull;
 
 use anyhow::{Context, Result};
@@ -44,6 +46,10 @@ struct Gpu {
 }
 
 fn main() -> Result<()> {
+    if let Some(path) = std::env::args().nth(1) {
+        return info(&path);
+    }
+
     let conn = Connection::connect_to_env().context("no wayland display")?;
     let (globals, mut queue) = registry_queue_init(&conn)?;
     let qh = queue.handle();
@@ -81,6 +87,19 @@ fn main() -> Result<()> {
     while !app.exit {
         queue.blocking_dispatch(&mut app)?;
     }
+    Ok(())
+}
+
+fn info(path: &str) -> Result<()> {
+    let m = pmx::load(&std::fs::read(path)?)?;
+    println!("{}: {} verts, {} tris, {} textures, {} materials, {} bones",
+        m.name, m.vertices.len(), m.indices.len() / 3, m.textures.len(), m.materials.len(), m.bones.len());
+    for mat in &m.materials {
+        println!("  {} idx={} tex={} toon={}", mat.name, mat.index_count, mat.texture,
+            match mat.toon { pmx::Toon::Texture(i) => format!("tex{i}"), pmx::Toon::Shared(i) => format!("shared{i}") });
+    }
+    let ik = m.bones.iter().filter(|b| b.ik.is_some()).count();
+    println!("ik bones: {ik}");
     Ok(())
 }
 
