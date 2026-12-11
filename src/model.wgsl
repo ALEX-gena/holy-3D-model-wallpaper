@@ -7,6 +7,7 @@ struct Globals {
     slash: vec4<f32>,
     tune: vec4<f32>,
     look: vec4<f32>,
+    grade: vec4<f32>,
 }
 
 struct Mat {
@@ -68,8 +69,8 @@ fn vs(v: VsIn) -> VsOut {
     return o;
 }
 
-const KEY_COLOR = vec3<f32>(1.0, 0.97, 0.93);
-const RIM_BACK = vec3<f32>(0.40, 0.52, 0.85);
+const KEY_COLOR = vec3<f32>(0.97, 0.98, 1.0);
+const RIM_BACK = vec3<f32>(0.30, 0.56, 0.62);
 
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
@@ -144,6 +145,9 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let rim_col = mix(RIM_BACK, KEY_COLOR, side);
     let rim_amt = g.tune.y * mix(1.0, g.look.x, m.params.w) * 0.28;
     col += rim_col * rim * mix(0.5, 1.0, side) * rim_amt;
+
+    let grey = dot(col, vec3<f32>(0.3, 0.59, 0.11));
+    col = mix(vec3<f32>(grey), col, g.grade.x);
 
     return vec4<f32>(col, 1.0);
 }

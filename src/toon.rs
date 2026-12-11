@@ -10,6 +10,8 @@ pub struct Toon {
     pub ramp: bool,
     // width of the light to shadow step, in half lambert units
     pub ramp_soft: f32,
+    // color saturation, below 1 pulls the picture toward grey
+    pub sat: f32,
     // darkens shadows fully and lit areas by 0.6 of that
     pub dark: f32,
     // thin warm band on skin along the terminator
@@ -39,6 +41,7 @@ impl Default for Toon {
             ramp: true,
             ramp_soft: 0.09,
             dark: 0.42,
+            sat: 0.9,
             skin_glow: 1.0,
             see_through: true,
             see_alpha: 0.5,
@@ -68,10 +71,10 @@ fn mix(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
 // rows 3 and 4 the highlight tint of cloth and of skin and hair against highlight strength
 pub fn ramp(t: &Toon) -> Vec<u8> {
     let k = if t.ramp { t.dark } else { 0.0 };
-    let lit = [1.0, 0.97, 0.93].map(|v| v * (1.0 - k * 0.6));
+    let lit = [0.97, 0.98, 1.0].map(|v| v * (1.0 - k * 0.6));
     let (edge, soft) = if t.ramp { (0.47, t.ramp_soft.max(0.01)) } else { (0.46, 0.16) };
     let shade: [[f32; 3]; 3] = if t.ramp {
-        [[0.56, 0.57, 0.74], [0.90, 0.68, 0.68], [0.52, 0.54, 0.72]]
+        [[0.50, 0.58, 0.66], [0.86, 0.68, 0.68], [0.46, 0.52, 0.66]]
     } else {
         [[0.52, 0.54, 0.68], [0.80, 0.60, 0.62], [0.52, 0.54, 0.68]]
     };
