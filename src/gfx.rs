@@ -128,6 +128,21 @@ pub struct Renderer {
     samples: u32,
     center: Vec3,
     height: f32,
+    pub view: View,
+}
+
+// x and y are screen fractions (+x right, +y up), zoom multiplies the size
+#[derive(Clone, Copy)]
+pub struct View {
+    pub x: f32,
+    pub y: f32,
+    pub zoom: f32,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        View { x: 0.0, y: 0.0, zoom: 1.0 }
+    }
 }
 
 impl Renderer {
@@ -367,6 +382,7 @@ impl Renderer {
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
+            view: View::default(),
         })
     }
 
@@ -428,21 +444,33 @@ impl Renderer {
         self.queue.present(frame);
     }
 
+    fn camera(&self, aspect: f32) -> (glam::Mat4, Vec3) {
+        let fov = 25f32.to_radians();
+        let half = self.height * 0.62 / self.view.zoom;
+        let dist = half / (fov * 0.5).tan();
+        let shift = Vec3::new(-self.view.x * 2.0 * half * aspect, -self.view.y * 2.0 * half, 0.0);
+        let look = self.center + shift;
+        let eye = look + Vec3::new(0.0, 0.0, -dist);
+        let proj = glam::camera::lh::proj::directx::perspective(fov, aspect, dist * 0.1, dist * 3.0);
+        let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::Y);
+        (proj * view, eye)
+    }
+
+    // normalized screen position, 0..1 from the top left
+    pub fn project(&self, p: Vec3, aspect: f32) -> [f32; 2] {
+        let c = self.camera(aspect).0 * p.extend(1.0);
+        [c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5]
+    }
+
     pub fn draw(&mut self, target: &wgpu::TextureView, size: (u32, u32), clear: wgpu::Color) {
         if self.targets.as_ref().is_none_or(|t| t.size != size) {
             self.targets = Some(self.make_targets(size));
         }
         let t = self.targets.as_ref().unwrap();
 
-        let aspect = size.0 as f32 / size.1 as f32;
-        let fov = 25f32.to_radians();
-        let dist = self.height * 0.62 / (fov * 0.5).tan();
-        let eye = self.center + Vec3::new(0.0, 0.0, -dist);
-        let look = self.center;
-        let proj = glam::camera::lh::proj::directx::perspective(fov, aspect, dist * 0.1, dist * 3.0);
-        let view = glam::camera::lh::view::look_at_mat4(eye, look, Vec3::Y);
+        let (view_proj, eye) = self.camera(size.0 as f32 / size.1 as f32);
         let g = Globals {
-            view_proj: (proj * view).to_cols_array_2d(),
+            view_proj: view_proj.to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
             viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
