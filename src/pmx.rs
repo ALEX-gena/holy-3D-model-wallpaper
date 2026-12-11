@@ -7,6 +7,18 @@ pub struct Model {
     pub textures: Vec<String>,
     pub materials: Vec<Material>,
     pub bones: Vec<Bone>,
+    pub morphs: Vec<Morph>,
+}
+
+pub struct Morph {
+    pub name: String,
+    pub kind: MorphKind,
+}
+
+pub enum MorphKind {
+    Vertex(Vec<(u32, [f32; 3])>),
+    Group(Vec<(i32, f32)>),
+    Other,
 }
 
 pub struct Vertex {
@@ -233,7 +245,6 @@ pub fn load(data: &[u8]) -> Result<Model> {
             texture, sphere, sphere_mode, toon, index_count,
         });
     }
-    let _ = sz_material;
 
     let sb = r.sz_bone;
     let nb = r.i32()? as usize;
@@ -283,5 +294,67 @@ pub fn load(data: &[u8]) -> Result<Model> {
         bones.push(Bone { name, pos, parent, layer, flags, inherit, ik });
     }
 
-    Ok(Model { name, vertices, indices, textures, materials, bones })
+    let sm = g[6] as usize;
+    let nm = r.i32()? as usize;
+    let mut morphs = Vec::with_capacity(nm);
+    for _ in 0..nm {
+        let name = r.text()?;
+        r.text()?;
+        r.u8()?;
+        let ty = r.u8()?;
+        let count = r.i32()? as usize;
+        let mut kind = MorphKind::Other;
+        match ty {
+            0 => {
+                let mut v = Vec::with_capacity(count);
+                for _ in 0..count {
+                    v.push((r.index(sm)?, r.f32()?));
+                }
+                kind = MorphKind::Group(v);
+            }
+            1 => {
+                let mut v = Vec::with_capacity(count);
+                for _ in 0..count {
+                    v.push((r.vertex_index()?, r.vec::<3>()?));
+                }
+                kind = MorphKind::Vertex(v);
+            }
+            2 => {
+                for _ in 0..count {
+                    r.index(sb)?;
+                    r.vec::<7>()?;
+                }
+            }
+            3..=7 => {
+                for _ in 0..count {
+                    r.vertex_index()?;
+                    r.vec::<4>()?;
+                }
+            }
+            8 => {
+                for _ in 0..count {
+                    r.index(sz_material)?;
+                    r.u8()?;
+                    r.vec::<28>()?;
+                }
+            }
+            9 => {
+                for _ in 0..count {
+                    r.index(sm)?;
+                    r.f32()?;
+                }
+            }
+            10 => {
+                for _ in 0..count {
+                    r.index(g[7] as usize)?;
+                    r.u8()?;
+                    r.vec::<6>()?;
+                }
+            }
+            _ => bail!("unknown morph type {ty}"),
+        }
+        morphs.push(Morph { name, kind });
+    }
+
+    Ok(Model { name, vertices, indices, textures, materials, bones, morphs })
 }
