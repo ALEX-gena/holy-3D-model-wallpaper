@@ -27,12 +27,13 @@ impl Service {
         let _ = self.0.send(Event::Focus(Focus { class, title, fullscreen }));
     }
 
-    fn cursor(&self, x: i32, y: i32) {
+    // QML hands every number over as a double
+    fn cursor(&self, x: f64, y: f64) {
         let _ = self.0.send(Event::Cursor(x as f32 / 1000.0, y as f32 / 1000.0));
     }
 
-    fn desktop(&self, index: i32, from: i32, count: i32, name: String) {
-        let _ = self.0.send(Event::Desktop { index, from, count, name });
+    fn desktop(&self, index: f64, from: f64, count: f64, name: String) {
+        let _ = self.0.send(Event::Desktop { index: index as i32, from: from as i32, count: count as i32, name });
     }
 }
 
