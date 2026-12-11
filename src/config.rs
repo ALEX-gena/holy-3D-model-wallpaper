@@ -86,11 +86,13 @@ pub struct CameraCfg {
     pub spin: Vec<String>,
     // seconds the camera stays in the corner it ended up in after a turn, 0 to always return
     pub hold: f32,
+    // seconds a new position after a pose change is kept
+    pub keep: f32,
 }
 
 impl Default for CameraCfg {
     fn default() -> Self {
-        CameraCfg { enabled: true, strength: 1.0, chance: 0.6, cooldown: 2.0, spin: vec!["counter".into()], hold: 30.0 }
+        CameraCfg { enabled: true, strength: 1.0, chance: 0.4, cooldown: 6.0, spin: vec!["counter".into()], hold: 6.0, keep: 30.0 }
     }
 }
 

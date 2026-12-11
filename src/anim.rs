@@ -69,6 +69,7 @@ pub struct Anim {
     shot_end: Cell<Instant>,
     cam_cfg: crate::config::CameraCfg,
     seed: Cell<u32>,
+    last_shot: Cell<Option<Kind>>,
     delay: Vec<f32>,
     settles: HashMap<String, [f32; 3]>,
     settle: Cell<[f32; 3]>,
@@ -189,6 +190,7 @@ impl Anim {
             shot_prev: Cell::new((ago, [0.0; 7])),
             shot_end: Cell::new(ago),
             cam_cfg: cfg.camera.clone(),
+            last_shot: Cell::new(None),
             delay: (0..n).map(|i| bone_delay(skel.name(i))).collect(),
             settles,
             settle: Cell::new(DEFAULT_SETTLE),
@@ -400,14 +402,14 @@ impl Anim {
 
     // every pose change also settles on a slightly different camera position, kept until the next one
     fn reframe(&self, pose: &str, now: Instant) {
-        if self.cam_cfg.hold <= 0.0 || self.cams.get(pose).is_some_and(|c| c.pitch.abs() > 0.2) {
+        if self.cam_cfg.keep <= 0.0 || self.cams.get(pose).is_some_and(|c| c.pitch.abs() > 0.2) {
             return;
         }
         let side = if self.rand() < 0.5 { -1.0 } else { 1.0 };
-        let yaw = side * (0.12 + 0.28 * self.rand());
-        let pitch = -0.06 + 0.22 * self.rand();
-        let zoom = -0.03 + 0.1 * self.rand();
-        let keep = std::time::Duration::from_secs_f32(self.cam_cfg.hold);
+        let yaw = side * (0.09 + 0.17 * self.rand());
+        let pitch = -0.05 + 0.14 * self.rand();
+        let zoom = -0.02 + 0.06 * self.rand();
+        let keep = std::time::Duration::from_secs_f32(self.cam_cfg.keep);
         self.hold.set((now + keep, [yaw, pitch, zoom]));
     }
 
@@ -429,7 +431,12 @@ impl Anim {
             return;
         }
         let Some(list) = self.shots.get(pose).filter(|l| !l.is_empty()) else { return };
-        let i = (self.rand() * list.len() as f32) as usize % list.len();
+        let mut i = (self.rand() * list.len() as f32) as usize % list.len();
+        // never the same move twice in a row
+        if list.len() > 1 && Some(list[i]) == self.last_shot.get() {
+            i = (i + 1) % list.len();
+        }
+        self.last_shot.set(Some(list[i]));
         self.start_shot(list[i], now);
     }
 
@@ -453,7 +460,7 @@ impl Anim {
         // after the big move the camera may stay up in a corner for a while
         if self.cam_cfg.hold > 0.0 {
             let side = if self.rand() < 0.5 { -1.0 } else { 1.0 };
-            self.hold.set((now + std::time::Duration::from_secs_f32(self.cam_cfg.hold), [side * 0.5, 0.2, 0.0]));
+            self.hold.set((now + std::time::Duration::from_secs_f32(self.cam_cfg.hold), [side * 0.17, 0.12, 0.03]));
         }
         let c = &self.cam_cfg;
         let list: Vec<Kind> = c.spin.iter().filter_map(|n| Kind::parse(n)).collect();
