@@ -1,4 +1,5 @@
 mod pmx;
+mod tex;
 
 use std::ptr::NonNull;
 
@@ -97,6 +98,13 @@ fn info(path: &str) -> Result<()> {
     for mat in &m.materials {
         println!("  {} idx={} tex={} toon={}", mat.name, mat.index_count, mat.texture,
             match mat.toon { pmx::Toon::Texture(i) => format!("tex{i}"), pmx::Toon::Shared(i) => format!("shared{i}") });
+    }
+    let dir = std::path::Path::new(path).parent().unwrap();
+    for (i, t) in m.textures.iter().enumerate() {
+        match tex::find(dir, t).and_then(|p| Ok(image::open(p)?)) {
+            Ok(img) => println!("  tex{i} {t} {}x{}", img.width(), img.height()),
+            Err(e) => println!("  tex{i} {t} FAILED: {e}"),
+        }
     }
     let ik = m.bones.iter().filter(|b| b.ik.is_some()).count();
     println!("ik bones: {ik}");

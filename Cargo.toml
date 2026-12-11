@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.105"
 bytemuck = "1.25.2"
+image = { version = "0.25.10", default-features = false, features = ["png", "bmp"] }
 pollster = "1.0.3"
 raw-window-handle = "0.6.2"
 smithay-client-toolkit = "0.21.1"
