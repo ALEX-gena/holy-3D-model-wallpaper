@@ -102,6 +102,7 @@ fn main() -> Result<()> {
             let secs = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(5.0);
             return shot(out, pose, secs);
         }
+        Some("settings") => return settings_app(),
         Some("bench") => {
             let n = |i: usize, d: u32| args.get(i).and_then(|a| a.parse().ok()).unwrap_or(d);
             return bench(n(1, 2560), n(2, 1600), n(3, 60));
@@ -219,6 +220,24 @@ fn main() -> Result<()> {
     }
     dbus::unload();
     res
+}
+
+// the settings window is a Qt Quick app, started through the qml6 runner
+fn settings_app() -> Result<()> {
+    let data = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
+        .context("no data directory")?;
+    let page = data.join("holy-wallpaper/settings/main.qml");
+    anyhow::ensure!(page.exists(), "{} not found, run scripts/install.sh", page.display());
+    let status = std::process::Command::new("qml6")
+        .env("QML_XHR_ALLOW_FILE_READ", "1")
+        .env("QML_XHR_ALLOW_FILE_WRITE", "1")
+        .arg(page)
+        .status()
+        .context("could not run qml6")?;
+    anyhow::ensure!(status.success(), "settings window failed");
+    Ok(())
 }
 
 fn info(path: &str) -> Result<()> {

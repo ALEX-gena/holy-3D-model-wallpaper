@@ -19,6 +19,18 @@ env_dir="$HOME/.config/plasma-workspace/env"
 mkdir -p "$env_dir"
 echo 'export QT_WAYLAND_HARDWARE_INTEGRATION=linux-dmabuf-v1' > "$env_dir/holy-wallpaper.sh"
 
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+install -Dm644 settings/main.qml "$data/holy-wallpaper/settings/main.qml"
+install -Dm644 /dev/stdin "$data/applications/holy-wallpaper-settings.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=3D Model Wallpaper Settings
+Comment=Position, size and gaze of the wallpaper model
+Exec=$HOME/.local/bin/holy-wallpaper settings
+Icon=preferences-desktop-wallpaper
+Categories=Settings;
+DESKTOP
+
 conf="$HOME/.config/holy-wallpaper/config.toml"
 if [ ! -e "$conf" ]; then
     mkdir -p "$(dirname "$conf")"
