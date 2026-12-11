@@ -1,5 +1,6 @@
 mod gfx;
 mod pmx;
+mod skel;
 mod tex;
 
 use std::ptr::NonNull;
@@ -114,6 +115,11 @@ fn info(path: &str) -> Result<()> {
         match tex::find(dir, t).and_then(|p| Ok(image::open(p)?)) {
             Ok(img) => println!("  tex{i} {t} {}x{}", img.width(), img.height()),
             Err(e) => println!("  tex{i} {t} FAILED: {e}"),
+        }
+    }
+    if std::env::var("BONES").is_ok() {
+        for (i, b) in m.bones.iter().enumerate() {
+            println!("  b{i} {} parent={} layer={} flags={:#x} inherit={:?}", b.name, b.parent, b.layer, b.flags, b.inherit);
         }
     }
     let ik = m.bones.iter().filter(|b| b.ik.is_some()).count();
