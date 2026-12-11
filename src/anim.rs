@@ -92,6 +92,7 @@ pub struct Anim {
     phys_at: Cell<Instant>,
 }
 
+const ARM_LIMIT: f32 = 72.0;
 const DEFAULT_SETTLE: [f32; 3] = [-3.0, 0.0, 1.5];
 const CORE: [&str; 7] = ["上半身", "上半身2", "下半身", "首", "頭", "左肩", "右肩"];
 
@@ -198,12 +199,13 @@ impl Anim {
                 match skel.find(bone) {
                     Some(i) => {
                         let k = if CORE.contains(&bone.as_str()) { cfg.intensity } else { 1.0 };
-                        let down = match bone.as_str() {
-                            "左腕" => -cfg.arm_down,
-                            "右腕" => cfg.arm_down,
-                            _ => 0.0,
+                        // past this the arm pushes into the body and gets thrown outwards
+                        let z = match bone.as_str() {
+                            "左腕" => (deg[2] - cfg.arm_down).max(-ARM_LIMIT.max(-deg[2])),
+                            "右腕" => (deg[2] + cfg.arm_down).min(ARM_LIMIT.max(deg[2])),
+                            _ => deg[2],
                         };
-                        p.rot[i] = euler([deg[0] * k, deg[1] * k, deg[2] * k + down]);
+                        p.rot[i] = euler([deg[0] * k, deg[1] * k, z]);
                     }
                     None => eprintln!("pose {name}: unknown bone {bone}"),
                 }
@@ -267,7 +269,7 @@ impl Anim {
             seed: Cell::new(0x9e3779b9 ^ (ago.elapsed().as_nanos() as u32)),
             phys: RefCell::new(phys),
             legs: crate::legs::Legs::new(&skel),
-            body: crate::body::Body::new(&skel),
+            body: crate::body::Body::new(&skel, cfg.body_width),
             phys_cfg: Cell::new(cfg.physics),
             phys_at: Cell::new(now),
             skel,

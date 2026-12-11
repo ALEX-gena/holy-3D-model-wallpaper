@@ -1028,6 +1028,8 @@ shots = []
 # other models: the arm angle added to every pose and the bone names that swing
 [profiles.mityl]
 arm_down = 22
+body_width = 0.7
+shine = 0.3
 [profiles.mityl.groups]
 hair = ["Hair"]
 bangs = ["Bangs"]
@@ -1037,6 +1039,8 @@ cloth = ["coat_", "necktie_", "bag_", "Earrings_", "collar_", "necklace_"]
 
 [profiles.cheyanne]
 arm_down = 22
+body_width = 0.7
+shine = 0.3
 [profiles.cheyanne.groups]
 hair = ["Hair_"]
 bangs = ["Bangs_"]

@@ -28,8 +28,12 @@ pub struct Config {
     // per model overrides, keyed by a part of the model file name
     #[serde(default)]
     pub profiles: HashMap<String, Profile>,
+    #[serde(skip, default = "one")]
+    pub shine: f32,
     #[serde(skip)]
     pub arm_down: f32,
+    #[serde(skip, default = "one")]
+    pub body_width: f32,
     // folders searched for models in the settings app; the folder above the current model by default
     #[serde(default)]
     pub model_dirs: Vec<String>,
@@ -65,6 +69,10 @@ pub struct Config {
 pub struct Profile {
     // degrees added to the arm pose of every pose, for models whose rest pose holds the arms higher
     pub arm_down: f32,
+    // how wide the torso and skirt are taken to be, 1 for the first model
+    pub body_width: Option<f32>,
+    // glossiness, 1 for the first model; lower is more matte
+    pub shine: Option<f32>,
     pub groups: Option<crate::phys::Groups>,
 }
 
@@ -218,6 +226,10 @@ pub enum Order {
     Sequential,
 }
 
+fn one() -> f32 {
+    1.0
+}
+
 fn default_special_chance() -> f32 {
     0.12
 }
@@ -270,6 +282,8 @@ impl Config {
         let stem = cfg.model_path().file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         if let Some(p) = cfg.profiles.iter().find(|(k, _)| stem.contains(&k.to_lowercase())).map(|(_, p)| p) {
             cfg.arm_down = p.arm_down;
+            cfg.body_width = p.body_width.unwrap_or(1.0);
+            cfg.shine = p.shine.unwrap_or(1.0);
             if let Some(g) = &p.groups {
                 cfg.groups = g.clone();
             }

@@ -9,6 +9,8 @@ Kirigami.ApplicationWindow {
 
     width: Kirigami.Units.gridUnit * 48
     height: Kirigami.Units.gridUnit * 32
+    minimumWidth: Kirigami.Units.gridUnit * 18
+    minimumHeight: Kirigami.Units.gridUnit * 20
     title: "3D Model Wallpaper"
 
     readonly property url file: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/holy-wallpaper/settings.json"
@@ -126,6 +128,8 @@ Kirigami.ApplicationWindow {
         QQC2.Slider {
             id: sl
             Layout.preferredWidth: Kirigami.Units.gridUnit * 14
+            Layout.minimumWidth: Kirigami.Units.gridUnit * 6
+            Layout.fillWidth: true
             value: row.value
             onMoved: row.edited(value)
         }
@@ -137,7 +141,8 @@ Kirigami.ApplicationWindow {
 
     globalDrawer: Kirigami.GlobalDrawer {
         modal: false
-        collapsible: false
+        collapsible: true
+        collapsed: win.width < Kirigami.Units.gridUnit * 36
         width: Kirigami.Units.gridUnit * 12
         actions: [
             Kirigami.Action {
@@ -329,7 +334,10 @@ Kirigami.ApplicationWindow {
                     model: win.models
                     delegate: QQC2.RadioDelegate {
                         width: ListView.view.width
-                        text: modelData.name + "  (" + modelData.path + ")"
+                        text: modelData.name
+                        QQC2.ToolTip.text: modelData.path
+                        QQC2.ToolTip.visible: hovered
+                        QQC2.ToolTip.delay: 600
                         checked: modelData.path === page.picked
                         onClicked: page.picked = modelData.path
                     }
@@ -387,7 +395,10 @@ Kirigami.ApplicationWindow {
             ColumnLayout {
                 spacing: Kirigami.Units.largeSpacing
 
-                RowLayout {
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+
                     QQC2.Button {
                         text: "Turn (desktop switch)"
                         icon.name: "object-rotate-right"
@@ -401,6 +412,8 @@ Kirigami.ApplicationWindow {
                 }
 
                 QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
                     text: "Press a pose to play it now.\n\nTouch reactions need no click: move the cursor onto her head, hand or shoulder and keep moving it there for a moment (the wallpaper sits behind windows, so it cannot receive clicks). Head: pat, hand: shy, shoulder: ticklish."
                     opacity: 0.7
                 }

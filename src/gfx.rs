@@ -34,6 +34,8 @@ struct Globals {
     viewport: [f32; 4],
     wind: [f32; 4],
     slash: [f32; 4],
+    // glossiness scale
+    tune: [f32; 4],
 }
 
 #[repr(C)]
@@ -138,6 +140,7 @@ pub struct Renderer {
     pub wind: [f32; 3],
     // angle, progress, intensity of the diagonal speed lines
     pub slash: [f32; 3],
+    pub shine: f32,
 }
 
 // x and y are screen fractions (+x right, +y up), zoom multiplies the size
@@ -474,6 +477,7 @@ impl Renderer {
             cam: Cam::default(),
             wind: [0.0; 3],
             slash: [0.0; 3],
+            shine: 1.0,
         })
     }
 
@@ -567,6 +571,7 @@ impl Renderer {
             viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
             slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
+            tune: [self.shine, 0.0, 0.0, 0.0],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 

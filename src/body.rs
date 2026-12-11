@@ -12,6 +12,7 @@ struct Arm {
 pub struct Body {
     arms: Vec<Arm>,
     scale: f32,
+    width: f32,
 }
 
 // y range, half width, half depth (model units of the 19 unit tall model)
@@ -20,7 +21,7 @@ const AXIS_Z: f32 = -0.3;
 const MARGIN: f32 = 0.3;
 
 impl Body {
-    pub fn new(skel: &Skeleton) -> Self {
+    pub fn new(skel: &Skeleton, width: f32) -> Self {
         let mut arms = Vec::new();
         for side in ["左", "右"] {
             let find = |n: &str| skel.find(&format!("{side}{n}"));
@@ -29,7 +30,7 @@ impl Body {
             }
         }
         let scale = skel.find("頭").map_or(1.0, |h| skel.rest(h).y / 17.68);
-        Body { arms, scale }
+        Body { arms, scale, width }
     }
 
     fn push_out(&self, p: Vec3) -> Option<Vec3> {
@@ -38,7 +39,7 @@ impl Body {
             if p.y < y0 * s || p.y >= y1 * s {
                 continue;
             }
-            let (a, b) = (a * s + MARGIN * s, b * s + MARGIN * s);
+            let (a, b) = (a * s * self.width + MARGIN * s, b * s * self.width + MARGIN * s);
             let (x, z) = (p.x, p.z - AXIS_Z * s);
             let d = ((x / a).powi(2) + (z / b).powi(2)).sqrt();
             if d < 1.0 {

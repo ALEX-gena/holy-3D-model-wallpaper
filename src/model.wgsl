@@ -5,6 +5,7 @@ struct Globals {
     viewport: vec4<f32>,
     wind: vec4<f32>,
     slash: vec4<f32>,
+    tune: vec4<f32>,
 }
 
 struct Mat {
@@ -95,6 +96,9 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
         metal = smoothstep(0.45, 0.75, r.g);
         occ = r.b;
     }
+    // models with a glossier rmo map set shine below 1
+    rough = mix(0.85, rough, g.tune.x);
+    metal = metal * g.tune.x;
 
     let l = normalize(-g.light.xyz);
     let v = normalize(g.eye.xyz - i.world);
@@ -118,7 +122,7 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
     let ndh = max(dot(n, h), 0.0);
     let soft = pow(ndh, mix(160.0, 6.0, rough)) * 0.10 * (1.0 - rough);
     let crisp = smoothstep(0.35, 0.6, pow(ndh, mix(700.0, 30.0, rough)));
-    let spec_amt = mix(soft, crisp, metal);
+    let spec_amt = mix(soft, crisp, metal) * g.tune.x;
     let spec_col = mix(vec3<f32>(1.0), base * 1.6, metal);
     col += spec_col * spec_amt * smoothstep(0.0, 0.2, ndl);
 
