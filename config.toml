@@ -1,12 +1,15 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "loom", "skirt_shy", "peace_high", "cover_face", "low_shy", "high_shy", "high_wave"]
+default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "cover_face", "sleeve_mouth", "finger_poke"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 base = "stand"
+special = ["loom", "skirt_shy", "low_shy", "peace_high", "high_shy", "high_wave"]
+special_chance = 0.12
+special_gap = 40
 # poses used when the virtual desktop changes
-desktop_default = ["look_side", "happy", "wave", "relax", "playful", "stretch", "back_look", "peace_high", "loom"]
+desktop_default = ["look_side", "happy", "wave", "relax", "playful", "stretch", "back_look"]
 
 # bone name = [x, y, z] in degrees. Every pose is applied over the base pose.
 [poses.stand]
@@ -179,6 +182,8 @@ yaw = 8
 pitch = 3
 
 [poses.shy]
+timing = "shy"
+duration = 0.9
 settle = [-5.0, 2.0, 2.5]
 shots = ["soft", "face"]
 "首" = [-4, -4, 3]
@@ -206,6 +211,8 @@ pitch = 7
 y = -0.02
 
 [poses.tsundere]
+timing = "shy"
+duration = 0.9
 settle = [-1.5, -2.0, 0.0]
 shots = ["soft", "arc"]
 "首" = [-1, -12, -2]
@@ -652,6 +659,8 @@ yaw = -8
 pitch = 2
 
 [poses.cover_face]
+timing = "shy"
+duration = 0.9
 settle = [-4.0, 2.0, 2.0]
 shots = ["face", "soft"]
 "首" = [-4, 4, -3]
@@ -755,4 +764,53 @@ shots = []
 [poses.high_wave.cam]
 zoom = 1.0
 pitch = 26
+yaw = -6
+
+[poses.sleeve_mouth]
+timing = "shy"
+duration = 0.9
+settle = [-4.0, 2.0, 2.0]
+shots = ["soft", "face"]
+"首" = [-3, 6, 3]
+"頭" = [-5, 10, 5]
+"上半身" = [3, 0, 0]
+"右腕" = [40, 0, 62]
+"右ひじ" = [0, -128, -22]
+"左腕" = [6, 0, -60]
+"左ひじ" = [0, 18, 0]
+[poses.sleeve_mouth.face]
+"照れ" = 0.8
+"口横縮げ" = 0.3
+[poses.sleeve_mouth.move]
+"センター" = [-0.2, 0, 0]
+[poses.sleeve_mouth.cam]
+zoom = 1.08
+yaw = 8
+pitch = 3
+
+[poses.finger_poke]
+timing = "shy"
+duration = 0.9
+settle = [-5.0, 2.0, 2.0]
+shots = ["soft", "high"]
+"首" = [-5, -3, 0]
+"頭" = [-9, -6, 3]
+"上半身" = [5, 0, 0]
+"左肩" = [0, 0, -2]
+"右肩" = [0, 0, 2]
+"左腕" = [22, 18, -60]
+"右腕" = [20, -18, 60]
+"左ひじ" = [0, 84, 0]
+"右ひじ" = [0, -88, 0]
+"左手捩" = [60, 0, 0]
+"右手捩" = [60, 0, 0]
+[poses.finger_poke.face]
+"照れ" = 0.8
+"口横縮げ" = 0.4
+[poses.finger_poke.move]
+"左足首" = [0.2, 0, 0]
+"右足首" = [-0.2, 0, 0]
+[poses.finger_poke.cam]
+zoom = 1.06
+pitch = 6
 yaw = -6

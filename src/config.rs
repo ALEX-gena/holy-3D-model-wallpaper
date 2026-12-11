@@ -27,6 +27,13 @@ pub struct Config {
     // scales torso, head and shoulder angles of every pose; arms and legs are left alone
     #[serde(default = "default_intensity")]
     pub intensity: f32,
+    // poses with a fixed dramatic camera are rare: picked with this chance, at most once per gap
+    #[serde(default)]
+    pub special: Vec<String>,
+    #[serde(default = "default_special_chance")]
+    pub special_chance: f32,
+    #[serde(default = "default_special_gap")]
+    pub special_gap: f32,
     #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
@@ -98,6 +105,9 @@ impl Default for CameraCfg {
 
 #[derive(Deserialize)]
 pub struct PoseDef {
+    // "shy" makes the eyes and head lead and the arms follow late
+    pub timing: Option<String>,
+    pub duration: Option<f32>,
     // how the head and spine ease in as the pose lands: head pitch, head tilt, spine pitch
     pub settle: Option<[f32; 3]>,
     #[serde(default)]
@@ -149,6 +159,14 @@ pub enum Order {
     #[default]
     Random,
     Sequential,
+}
+
+fn default_special_chance() -> f32 {
+    0.12
+}
+
+fn default_special_gap() -> f32 {
+    40.0
 }
 
 fn default_intensity() -> f32 {

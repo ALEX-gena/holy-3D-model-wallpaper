@@ -73,6 +73,8 @@ struct App {
     watch: Option<settings::Watch>,
     mats: Vec<glam::Mat4>,
     pose_name: String,
+    special_at: Instant,
+    special_last: String,
     window: Option<(String, String)>,
     seq: std::collections::HashMap<usize, usize>,
     rng: Rng,
@@ -175,6 +177,8 @@ fn main() -> Result<()> {
         clear,
         gpu,
         pose_name: cfg.default.names().first().cloned().unwrap_or_default(),
+        special_at: Instant::now(),
+        special_last: String::new(),
         window: None,
         seq: Default::default(),
         rng: Rng::new(),
@@ -544,6 +548,16 @@ impl App {
     }
 
     fn pick(&mut self, key: usize, names: &[String]) -> Option<String> {
+        let c = &self.cfg;
+        if !c.special.is_empty() && self.special_at.elapsed().as_secs_f32() > c.special_gap && (self.rng.next() % 1000) as f32 / 1000.0 < c.special_chance {
+            let left: Vec<&String> = c.special.iter().filter(|n| **n != self.pose_name && **n != self.special_last).collect();
+            if !left.is_empty() {
+                let name = left[self.rng.next() as usize % left.len()].clone();
+                self.special_at = Instant::now();
+                self.special_last = name.clone();
+                return Some(name);
+            }
+        }
         let n = names.len();
         Some(match n {
             0 => return None,

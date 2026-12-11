@@ -71,6 +71,9 @@ pub struct Anim {
     seed: Cell<u32>,
     last_shot: Cell<Option<Kind>>,
     delay: Vec<f32>,
+    delay_shy: Vec<f32>,
+    timings: HashMap<String, (bool, Option<f32>)>,
+    slow: Cell<bool>,
     settles: HashMap<String, [f32; 3]>,
     settle: Cell<[f32; 3]>,
     spin_diag: Cell<f32>,
@@ -86,7 +89,10 @@ const DEFAULT_SETTLE: [f32; 3] = [-3.0, 0.0, 1.5];
 const CORE: [&str; 7] = ["上半身", "上半身2", "下半身", "首", "頭", "左肩", "右肩"];
 
 // the hips lead and the head and hair follow a moment later
-fn bone_delay(name: &str) -> f32 {
+fn bone_delay(name: &str, shy: bool) -> f32 {
+    if shy {
+        return bone_delay_shy(name);
+    }
     if name.contains("センター") || name.contains("下半身") || name.contains("腰") {
         0.0
     } else if name.contains("上半身") {
@@ -97,6 +103,25 @@ fn bone_delay(name: &str) -> f32 {
         0.12
     } else {
         0.05
+    }
+}
+
+// eyes and head react first, then shoulders, the arms late, and the feet last
+fn bone_delay_shy(name: &str) -> f32 {
+    if name.contains('目') {
+        0.0
+    } else if name.contains('首') || name.contains('頭') {
+        0.1
+    } else if name.contains("上半身") {
+        0.15
+    } else if name.contains('肩') {
+        0.2
+    } else if name.contains('腕') || name.contains("ひじ") {
+        0.35
+    } else if name.contains('手') || name.contains('指') {
+        0.45
+    } else {
+        0.3
     }
 }
 
@@ -113,6 +138,7 @@ impl Anim {
         let mut cams = HashMap::new();
         let mut shots = HashMap::new();
         let mut settles = HashMap::new();
+        let mut timings = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -139,6 +165,7 @@ impl Anim {
             shots.insert(name.clone(), def.shots.iter().filter_map(|n| Kind::parse(n).or_else(|| { eprintln!("pose {name}: unknown shot {n}"); None })).collect::<Vec<_>>());
             let c = def.cam;
             cams.insert(name.clone(), Cam { zoom: c.zoom, x: c.x, y: c.y, roll: 0.0, yaw: c.yaw.to_radians(), pitch: c.pitch.to_radians(), rise: 0.0 });
+            timings.insert(name.clone(), (def.timing.as_deref() == Some("shy"), def.duration));
             settles.insert(name.clone(), def.settle.unwrap_or(DEFAULT_SETTLE));
             faces.insert(name.clone(), f);
             for (bone, deg) in &bones {
@@ -191,7 +218,10 @@ impl Anim {
             shot_end: Cell::new(ago),
             cam_cfg: cfg.camera.clone(),
             last_shot: Cell::new(None),
-            delay: (0..n).map(|i| bone_delay(skel.name(i))).collect(),
+            delay: (0..n).map(|i| bone_delay(skel.name(i), false)).collect(),
+            delay_shy: (0..n).map(|i| bone_delay(skel.name(i), true)).collect(),
+            timings,
+            slow: Cell::new(false),
             settles,
             settle: Cell::new(DEFAULT_SETTLE),
             spin_diag: Cell::new(0.78),
@@ -215,7 +245,10 @@ impl Anim {
     }
 
     pub fn go(&mut self, name: &str, cur: &Pose) {
-        self.go_for(name, cur, self.transition);
+        let (slow, dur) = self.timings.get(name).copied().unwrap_or((false, None));
+        self.slow.set(slow);
+        self.go_for(name, cur, dur.unwrap_or(self.transition));
+        self.slow.set(slow);
     }
 
     pub fn go_for(&mut self, name: &str, cur: &Pose, secs: f32) {
@@ -224,6 +257,7 @@ impl Anim {
             return;
         };
         self.duration.set(secs);
+        self.slow.set(self.timings.get(name).is_some_and(|t| t.0));
         self.from = cur.clone();
         self.to = target.clone();
         self.face_from = self.face_at(Instant::now());
@@ -241,7 +275,8 @@ impl Anim {
         let t = (now - self.start).as_secs_f32();
         let mut out = self.from.clone();
         for i in 0..out.rot.len() {
-            let e = smoother((t - self.delay[i]) / self.duration.get());
+            let delay = if self.slow.get() { self.delay_shy[i] } else { self.delay[i] };
+            let e = smoother((t - delay) / self.duration.get());
             if self.from.rot[i] != self.to.rot[i] {
                 out.rot[i] = self.from.rot[i].slerp(self.to.rot[i], e);
             }
@@ -341,7 +376,7 @@ impl Anim {
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.15 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
+        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.5 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
