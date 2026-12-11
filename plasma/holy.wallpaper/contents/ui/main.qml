@@ -52,9 +52,6 @@ WallpaperItem {
         output: output
         inputEventsEnabled: false
         autoCreatePopupItems: false
-        // the client draws in physical pixels, shrink it back to logical size
-        transformOrigin: Item.TopLeft
-        scale: 1 / root.dpr
         x: 0
         y: 0
     }
