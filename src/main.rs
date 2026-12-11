@@ -65,6 +65,9 @@ struct App {
     anim: anim::Anim,
     mats: Vec<glam::Mat4>,
     pose_name: String,
+    window: Option<(String, String)>,
+    seq: std::collections::HashMap<usize, usize>,
+    rng: Rng,
     // buffer size in pixels, and the size the compositor asked for in logical units
     size: (u32, u32),
     logical: (u32, u32),
@@ -162,7 +165,10 @@ fn main() -> Result<()> {
         _shell: shell,
         clear,
         gpu,
-        pose_name: cfg.default.clone(),
+        pose_name: cfg.default.names().first().cloned().unwrap_or_default(),
+        window: None,
+        seq: Default::default(),
+        rng: Rng::new(),
         cfg,
         anim,
         mats: Vec::new(),
@@ -402,10 +408,54 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     Ok(())
 }
 
+struct Rng(u64);
+
+impl Rng {
+    fn new() -> Self {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64);
+        Rng(t | 1)
+    }
+
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 >> 11
+    }
+}
+
 impl App {
     fn focus(&mut self, f: dbus::Focus) {
         self.fullscreen = f.fullscreen;
-        let name = self.cfg.pose_for(&f.class, &f.title).to_string();
+        let window = (f.class, f.title);
+        if self.window.as_ref() == Some(&window) {
+            return;
+        }
+        let (key, names) = self.cfg.rule_for(&window.0, &window.1);
+        let name = match names {
+            [] => return,
+            [only] => only.clone(),
+            _ => {
+                let n = names.len();
+                let i = match self.cfg.order {
+                    config::Order::Sequential => {
+                        let c = self.seq.entry(key).or_insert(n - 1);
+                        *c = (*c + 1) % n;
+                        *c
+                    }
+                    config::Order::Random => {
+                        let cur = names.iter().position(|x| *x == self.pose_name);
+                        let mut i = self.rng.next() as usize % n;
+                        if Some(i) == cur {
+                            i = (i + 1 + self.rng.next() as usize % (n - 1)) % n;
+                        }
+                        i
+                    }
+                };
+                names[i].clone()
+            }
+        };
+        self.window = Some(window);
         if name == self.pose_name {
             return;
         }

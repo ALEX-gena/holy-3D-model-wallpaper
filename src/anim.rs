@@ -53,7 +53,7 @@ impl Anim {
             poses.insert(name.clone(), p);
         }
         let rest = Pose::new(n);
-        let to = poses.get(&cfg.default).cloned().unwrap_or_else(|| rest.clone());
+        let to = cfg.default.names().first().and_then(|n| poses.get(n)).cloned().unwrap_or_else(|| rest.clone());
         let now = Instant::now();
         let ago = now - std::time::Duration::from_secs(60);
         Self {

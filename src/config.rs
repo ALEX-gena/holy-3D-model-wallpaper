@@ -14,7 +14,9 @@ pub struct Config {
     #[serde(default = "default_msaa")]
     pub msaa: u32,
     #[serde(default = "default_pose")]
-    pub default: String,
+    pub default: Poses,
+    #[serde(default)]
+    pub order: Order,
     #[serde(default)]
     pub poses: HashMap<String, HashMap<String, [f32; 3]>>,
     #[serde(default)]
@@ -27,7 +29,31 @@ pub struct Config {
 pub struct Rule {
     pub class: String,
     pub title: Option<String>,
-    pub pose: String,
+    pub pose: Poses,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Poses {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Poses {
+    pub fn names(&self) -> &[String] {
+        match self {
+            Poses::One(s) => std::slice::from_ref(s),
+            Poses::Many(v) => v,
+        }
+    }
+}
+
+#[derive(Deserialize, Default, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Order {
+    #[default]
+    Random,
+    Sequential,
 }
 
 fn default_transition() -> f32 {
@@ -42,8 +68,8 @@ fn default_msaa() -> u32 {
     4
 }
 
-fn default_pose() -> String {
-    "idle".into()
+fn default_pose() -> Poses {
+    Poses::One("idle".into())
 }
 
 impl Config {
@@ -66,14 +92,15 @@ impl Config {
         self.dir.join(&self.model)
     }
 
-    pub fn pose_for(&self, class: &str, title: &str) -> &str {
-        self.rules
-            .iter()
-            .find(|r| {
-                r.class.eq_ignore_ascii_case(class)
-                    && r.title.as_ref().is_none_or(|t| title.to_lowercase().contains(&t.to_lowercase()))
-            })
-            .map(|r| r.pose.as_str())
-            .unwrap_or(&self.default)
+    // the index identifies the rule so each rule keeps its own place in a sequence
+    pub fn rule_for(&self, class: &str, title: &str) -> (usize, &[String]) {
+        let hit = self.rules.iter().position(|r| {
+            r.class.eq_ignore_ascii_case(class)
+                && r.title.as_ref().is_none_or(|t| title.to_lowercase().contains(&t.to_lowercase()))
+        });
+        match hit {
+            Some(i) => (i, self.rules[i].pose.names()),
+            None => (usize::MAX, self.default.names()),
+        }
     }
 }
