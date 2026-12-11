@@ -1,3 +1,5 @@
+mod anim;
+mod config;
 mod dbus;
 mod gfx;
 mod pmx;
@@ -5,6 +7,7 @@ mod skel;
 mod tex;
 
 use std::ptr::NonNull;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use raw_window_handle::{
@@ -14,7 +17,7 @@ use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_registry,
     output::{OutputHandler, OutputState},
-    reexports::calloop::{EventLoop, channel},
+    reexports::calloop::{EventLoop, channel, timer::{TimeoutAction, Timer}},
     reexports::calloop_wayland_source::WaylandSource,
     reexports::client::{
         Connection, Proxy, QueueHandle,
@@ -39,6 +42,10 @@ struct App {
     seats: SeatState,
     layer: LayerSurface,
     gpu: Gpu,
+    cfg: config::Config,
+    anim: anim::Anim,
+    mats: Vec<glam::Mat4>,
+    pose_name: String,
     size: (u32, u32),
     configured: bool,
     exit: bool,
@@ -57,9 +64,10 @@ fn main() -> Result<()> {
     match args.first().map(String::as_str) {
         Some("info") => return info(args.get(1).context("usage: info <pmx>")?),
         Some("shot") => {
-            let (m, out) = (args.get(1), args.get(2));
-            let arm = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(0.0);
-            return shot(m.context("usage: shot <pmx> <png> [arm]")?, out.context("usage: shot <pmx> <png> [arm]")?, arm);
+            let out = args.get(1).context("usage: shot <png> [pose] [seconds]")?;
+            let pose = args.get(2).map(String::as_str);
+            let secs = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(5.0);
+            return shot(out, pose, secs);
         }
         _ => {}
     }
@@ -85,9 +93,11 @@ fn main() -> Result<()> {
     layer.set_size(0, 0);
     layer.commit();
 
-    let model_path = std::env::var("HOLY_MODEL")
-        .unwrap_or_else(|_| "models/asteria/GirlsFrontline AsteriaDefault.pmx".into());
-    let gpu = init_gpu(&conn, &layer, &model_path)?;
+    let cfg = config::Config::load()?;
+    let model_path = cfg.model_path();
+    let model = pmx::load(&std::fs::read(&model_path)?)?;
+    let anim = anim::Anim::new(&model.bones, &cfg);
+    let gpu = init_gpu(&conn, &layer, &model, model_path.parent().unwrap())?;
 
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -95,6 +105,10 @@ fn main() -> Result<()> {
         seats: SeatState::new(&globals, &qh),
         layer,
         gpu,
+        pose_name: cfg.default.clone(),
+        cfg,
+        anim,
+        mats: Vec::new(),
         size: (0, 0),
         configured: false,
         exit: false,
@@ -115,6 +129,11 @@ fn main() -> Result<()> {
         })
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     dbus::spawn(tx)?;
+
+    event_loop
+        .handle()
+        .insert_source(Timer::immediate(), |_, _, app| TimeoutAction::ToDuration(app.tick()))
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     while !app.exit {
         event_loop.dispatch(None, &mut app)?;
@@ -147,7 +166,7 @@ fn info(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn init_gpu(conn: &Connection, layer: &LayerSurface, model_path: &str) -> Result<Gpu> {
+fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &std::path::Path) -> Result<Gpu> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -179,14 +198,13 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface, model_path: &str) -> Result
         .into_iter()
         .find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb))
         .context("no sRGB surface format")?;
-    let model = pmx::load(&std::fs::read(model_path)?)?;
-    let dir = std::path::Path::new(model_path).parent().unwrap();
-    let renderer = gfx::Renderer::new(device.clone(), queue, format, &model, dir)?;
+    let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir)?;
 
     Ok(Gpu { adapter, device, surface, format, renderer })
 }
 
-fn shot(model_path: &str, out: &str, arm: f32) -> Result<()> {
+fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
+    let cfg = config::Config::load()?;
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -194,21 +212,19 @@ fn shot(model_path: &str, out: &str, arm: f32) -> Result<()> {
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
 
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let model = pmx::load(&std::fs::read(model_path)?)?;
-    let dir = std::path::Path::new(model_path).parent().unwrap();
+    let model_path = cfg.model_path();
+    let model = pmx::load(&std::fs::read(&model_path)?)?;
+    let dir = model_path.parent().unwrap();
     let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir)?;
 
-    let skel = skel::Skeleton::new(&model.bones);
-    let mut pose = skel::Pose::new(skel.len());
-    let lower = glam::Quat::from_rotation_z(arm.to_radians());
-    if let Some(i) = skel.find("左腕") {
-        pose.rot[i] = lower;
-    }
-    if let Some(i) = skel.find("右腕") {
-        pose.rot[i] = lower.inverse();
+    let mut anim = anim::Anim::new(&model.bones, &cfg);
+    let t0 = Instant::now();
+    if let Some(name) = pose {
+        let cur = anim.current(t0);
+        anim.go(name, &cur);
     }
     let mut mats = Vec::new();
-    skel.skin(&pose, &mut mats);
+    anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);
 
     let (w, h) = (1080u32, 1350u32);
@@ -257,12 +273,18 @@ fn shot(model_path: &str, out: &str, arm: f32) -> Result<()> {
 
 impl App {
     fn focus(&mut self, f: dbus::Focus) {
-        println!("focus: {} | {}", f.class, f.title);
+        let name = self.cfg.pose_for(&f.class, &f.title).to_string();
+        if name == self.pose_name {
+            return;
+        }
+        let cur = self.anim.current(Instant::now());
+        self.anim.go(&name, &cur);
+        self.pose_name = name;
     }
 
-    fn draw(&mut self) {
+    fn configure_surface(&mut self) {
         let (w, h) = self.size;
-        let g = &mut self.gpu;
+        let g = &self.gpu;
         let caps = g.surface.get_capabilities(&g.adapter);
         let alpha = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
             wgpu::CompositeAlphaMode::PreMultiplied
@@ -283,14 +305,27 @@ impl App {
                 view_formats: vec![],
             },
         );
+    }
 
-        let frame = match g.surface.get_current_texture() {
+    // advances the animation, draws a frame and returns the delay until the next one
+    fn tick(&mut self) -> Duration {
+        let idle = Duration::from_secs_f32(1.0 / self.cfg.idle_fps.max(1) as f32);
+        if !self.configured {
+            return idle;
+        }
+        let now = Instant::now();
+        let busy = self.anim.update(now, &mut self.mats);
+        self.gpu.renderer.set_skin(&self.mats);
+
+        let frame = match self.gpu.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-            _ => return,
+            _ => return idle,
         };
         let view = frame.texture.create_view(&Default::default());
-        self.gpu.renderer.draw(&view, (w, h), wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 });
+        self.gpu.renderer.draw(&view, self.size, wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 });
         self.gpu.renderer.present(frame);
+
+        if busy { Duration::from_millis(1) } else { idle }
     }
 }
 
@@ -312,8 +347,8 @@ impl LayerShellHandler for App {
             return;
         }
         self.size = (w, h);
+        self.configure_surface();
         self.configured = true;
-        self.draw();
     }
 }
 
