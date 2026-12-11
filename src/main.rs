@@ -73,6 +73,7 @@ struct App {
     // kept alive so the compositor keeps sending preferred scales
     _fractional: Option<WpFractionalScaleV1>,
     configured: bool,
+    fullscreen: bool,
     exit: bool,
 }
 
@@ -171,6 +172,7 @@ fn main() -> Result<()> {
         viewport,
         _fractional: fractional,
         configured: false,
+        fullscreen: false,
         exit: false,
     };
 
@@ -397,6 +399,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
 
 impl App {
     fn focus(&mut self, f: dbus::Focus) {
+        self.fullscreen = f.fullscreen;
         let name = self.cfg.pose_for(&f.class, &f.title).to_string();
         if name == self.pose_name {
             return;
@@ -458,6 +461,10 @@ impl App {
         let idle = Duration::from_secs_f32(1.0 / self.cfg.idle_fps.max(1) as f32);
         if !self.configured {
             return idle;
+        }
+        // nothing of the wallpaper is visible behind a fullscreen window
+        if self.fullscreen {
+            return Duration::from_millis(500);
         }
         let now = Instant::now();
         let busy = self.anim.update(now, &mut self.mats);

@@ -6,14 +6,18 @@ use smithay_client_toolkit::reexports::calloop::channel::Sender;
 pub struct Focus {
     pub class: String,
     pub title: String,
+    pub fullscreen: bool,
 }
+
+const SCRIPT: &str = include_str!("../kwin/focus.js");
+const SCRIPT_NAME: &str = "holy-focus";
 
 struct Service(Sender<Focus>);
 
 #[zbus::interface(name = "org.holy.Wallpaper")]
 impl Service {
-    fn focus(&self, class: String, title: String) {
-        let _ = self.0.send(Focus { class, title });
+    fn focus(&self, class: String, title: String, fullscreen: bool) {
+        let _ = self.0.send(Focus { class, title, fullscreen });
     }
 }
 
@@ -24,10 +28,31 @@ pub fn spawn(tx: Sender<Focus>) -> Result<()> {
             .serve_at("/org/holy/Wallpaper", Service(tx))
             .build(),
     )?;
+    if let Err(e) = zbus::block_on(load_script(&conn)) {
+        eprintln!("could not load the KWin focus script: {e}");
+    }
     // the connection serves requests on its own threads as long as it lives
     thread::spawn(move || {
         let _conn = conn;
         thread::park();
     });
+    Ok(())
+}
+
+// the script lives in the binary and is handed to KWin through a file in the runtime dir
+async fn load_script(conn: &zbus::Connection) -> Result<()> {
+    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let path = dir.join("holy-wallpaper-focus.js");
+    std::fs::write(&path, SCRIPT)?;
+
+    let scripting = zbus::Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await?;
+    let _ = scripting.call_method("unloadScript", &(SCRIPT_NAME,)).await;
+    let id: i32 = scripting
+        .call_method("loadScript", &(path.to_string_lossy().as_ref(), SCRIPT_NAME))
+        .await?
+        .body()
+        .deserialize()?;
+    let script = zbus::Proxy::new(conn, "org.kde.KWin", format!("/Scripting/Script{id}"), "org.kde.kwin.Script").await?;
+    script.call_method("run", &()).await?;
     Ok(())
 }
