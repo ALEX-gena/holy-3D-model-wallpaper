@@ -178,6 +178,8 @@ pub struct Renderer {
     morphs: Vec<Vec<(u32, [f32; 3])>>,
     weights: Vec<f32>,
     moved: Vec<u32>,
+    // per vertex morph offset, kept zero outside set_morphs
+    acc: Vec<[f32; 3]>,
     indices: wgpu::Buffer,
     draws: Vec<Draw>,
     targets: Option<Targets>,
@@ -588,7 +590,7 @@ impl Renderer {
 
         Ok(Self {
             device, queue, format, pipes, pipe_brow, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
-            vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
+            vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
@@ -606,47 +608,53 @@ impl Renderer {
         }
         self.weights.copy_from_slice(w);
 
-        let mut delta: std::collections::HashMap<u32, [f32; 3]> = std::collections::HashMap::new();
+        // vertices that moved last time have to be reset even if no morph touches them now
+        let mut touched = std::mem::take(&mut self.moved);
+        let reset = touched.len();
+        let mut moved = Vec::new();
         for (m, &wt) in self.morphs.iter().zip(&self.weights) {
             if wt == 0.0 {
                 continue;
             }
             for &(v, d) in m {
-                let e = delta.entry(v).or_default();
+                let e = &mut self.acc[v as usize];
+                if *e == [0.0; 3] {
+                    moved.push(v);
+                }
                 for k in 0..3 {
                     e[k] += d[k] * wt;
                 }
             }
         }
-
-        // vertices that moved last time have to be reset even if no morph touches them now
-        let mut touched: Vec<u32> = delta.keys().copied().chain(self.moved.drain(..)).collect();
-        touched.sort_unstable();
-        touched.dedup();
-
-        let mut cur: Vec<GpuVertex> = Vec::with_capacity(touched.len());
-        for &v in &touched {
-            let mut g = self.base[v as usize];
-            if let Some(d) = delta.get(&v) {
-                for k in 0..3 {
-                    g.pos[k] += d[k];
-                }
-            }
-            cur.push(g);
+        touched.extend_from_slice(&moved);
+        if touched.len() > reset {
+            touched.sort_unstable();
+            touched.dedup();
         }
 
-        // contiguous runs go out as one write each
+        // nearby vertices go out in one write; the untouched ones in between are sent as they are
         let size = std::mem::size_of::<GpuVertex>() as u64;
         let mut i = 0;
         while i < touched.len() {
             let mut j = i + 1;
-            while j < touched.len() && touched[j] == touched[j - 1] + 1 {
+            while j < touched.len() && touched[j] - touched[j - 1] <= 64 {
                 j += 1;
             }
-            self.queue.write_buffer(&self.vertices, touched[i] as u64 * size, bytemuck::cast_slice(&cur[i..j]));
+            let (lo, hi) = (touched[i] as usize, touched[j - 1] as usize);
+            let mut run = self.base[lo..=hi].to_vec();
+            for &v in &touched[i..j] {
+                let d = std::mem::take(&mut self.acc[v as usize]);
+                let g = &mut run[v as usize - lo];
+                for k in 0..3 {
+                    g.pos[k] += d[k];
+                }
+            }
+            self.queue.write_buffer(&self.vertices, lo as u64 * size, bytemuck::cast_slice(&run));
             i = j;
         }
-        self.moved = delta.into_keys().collect();
+        moved.sort_unstable();
+        moved.dedup();
+        self.moved = moved;
     }
 
     pub fn set_skin(&self, mats: &[glam::Mat4]) {
