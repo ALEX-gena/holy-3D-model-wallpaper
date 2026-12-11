@@ -1,7 +1,7 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = ["idle", "relax", "look_side"]
+default = ["idle", "relax", "happy", "shy", "surprised", "look_side"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 
@@ -34,10 +34,46 @@ order = "random"
 "左腕" = [0, 0, -12]
 "右腕" = [0, 0, 12]
 
+[poses.happy]
+"頭" = [-2, 8, 6]
+"上半身" = [-2, 0, 3]
+"左腕" = [0, 0, -14]
+"右腕" = [0, 0, 14]
+[poses.happy.face]
+"笑い" = 1.0
+"口角上げ" = 1.0
+
+[poses.shy]
+"頭" = [-10, -10, 8]
+"上半身" = [4, 0, 4]
+"左腕" = [0, 0, -20]
+"右腕" = [0, 0, 20]
+[poses.shy.face]
+"照れ" = 1.0
+"困る" = 0.6
+
+[poses.surprised]
+"頭" = [6, 0, 0]
+"上半身" = [-6, 0, 0]
+"左腕" = [0, 0, -26]
+"右腕" = [0, 0, 26]
+[poses.surprised.face]
+"びっくり" = 0.8
+"お" = 0.25
+
+[poses.annoyed]
+"頭" = [-4, 0, -4]
+"上半身" = [2, 0, 0]
+"左腕" = [0, 0, -8]
+"右腕" = [0, 0, 8]
+[poses.annoyed.face]
+"じと目" = 0.8
+"怒り" = 0.4
+
 [[rules]]
 class = "firefox"
-pose = ["look_down", "look_side", "lean"]
+pose = ["look_down", "happy", "look_side", "lean"]
 
 [[rules]]
 class = "org.kde.konsole"
-pose = ["look_down", "lean"]
+pose = ["look_down", "annoyed", "lean"]
