@@ -481,43 +481,49 @@ impl Renderer {
             ..Default::default()
         });
 
-        let flat = |c: [u8; 4], srgb| upload_texture(&device, &queue, &image::RgbaImage::from_pixel(1, 1, image::Rgba(c)), srgb);
+        let flat = |c: [u8; 4], srgb| upload_mips(&device, &queue, &mips(image::RgbaImage::from_pixel(1, 1, image::Rgba(c))), srgb);
         let white = flat([255; 4], true);
         let flat_normal = flat([128, 128, 255, 255], false);
         // roughness, metallic, occlusion
         let flat_rmo = flat([160, 0, 255, 255], false);
         let black = flat([0, 0, 0, 255], false);
 
-        let mut cache: HashMap<(PathBuf, bool), wgpu::TextureView> = HashMap::new();
-        let mut load = |path: Option<PathBuf>, srgb: bool| -> Option<wgpu::TextureView> {
-            let path = path?;
-            if let Some(v) = cache.get(&(path.clone(), srgb)) {
-                return Some(v.clone());
-            }
-            match image::open(&path) {
-                Ok(img) => {
-                    let v = upload_texture(&device, &queue, &img.to_rgba8(), srgb);
-                    cache.insert((path, srgb), v.clone());
-                    Some(v)
+        let files: Vec<(Option<PathBuf>, tex::Companions)> = model
+            .materials
+            .iter()
+            .map(|m| {
+                let name = (m.texture >= 0).then(|| model.textures[m.texture as usize].as_str());
+                (name.and_then(|n| tex::find(dir, n).ok()), name.map(|n| tex::companions(dir, n)).unwrap_or_default())
+            })
+            .collect();
+        let mut wanted: Vec<(PathBuf, bool)> = Vec::new();
+        for (base, comp) in &files {
+            let all = [(base, true), (&comp.normal, false), (&comp.rmo, false), (&comp.spec, false)];
+            for (p, srgb) in all {
+                if let Some(p) = p {
+                    if !wanted.iter().any(|w| w.0 == *p && w.1 == srgb) {
+                        wanted.push((p.clone(), srgb));
+                    }
                 }
-                Err(e) => {
-                    eprintln!("texture {}: {e}", path.display());
-                    None
-                }
             }
-        };
+        }
+        // decoding and mip building dominate the start, so they run on every core
+        let decoded = decode_all(&wanted);
+        let mut views: HashMap<(PathBuf, bool), wgpu::TextureView> = HashMap::new();
+        for (key, d) in wanted.into_iter().zip(decoded) {
+            if let Some(d) = d {
+                views.insert(key.clone(), upload_mips(&device, &queue, &d, key.1));
+            }
+        }
+        let load = |path: &Option<PathBuf>, srgb: bool| path.as_ref().and_then(|p| views.get(&(p.clone(), srgb)).cloned());
 
         let mut draws = Vec::new();
         let mut first = 0;
-        for m in &model.materials {
-            let name = (m.texture >= 0).then(|| model.textures[m.texture as usize].as_str());
-            let base_path = name.and_then(|n| tex::find(dir, n).ok());
-            let comp = name.map(|n| tex::companions(dir, n)).unwrap_or_default();
-
+        for (m, (base_path, comp)) in model.materials.iter().zip(&files) {
             let base = load(base_path, true);
-            let normal = load(comp.normal, false);
-            let rmo = load(comp.rmo, false);
-            let spec = load(comp.spec, false);
+            let normal = load(&comp.normal, false);
+            let rmo = load(&comp.rmo, false);
+            let spec = load(&comp.spec, false);
 
             let uniform = device.create_buffer_init(&BufferInitDescriptor {
                 label: None,
@@ -778,27 +784,70 @@ fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGrou
     }
 }
 
-fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaImage, srgb: bool) -> wgpu::TextureView {
+struct Mips {
+    w: u32,
+    h: u32,
+    levels: u32,
+    data: Vec<u8>,
+}
+
+fn decode_all(files: &[(PathBuf, bool)]) -> Vec<Option<Mips>> {
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out: Vec<std::sync::Mutex<Option<Mips>>> = files.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|sc| {
+        for _ in 0..threads.min(files.len()) {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((path, _)) = files.get(i) else { break };
+                match image::open(path) {
+                    Ok(img) => *out[i].lock().unwrap() = Some(mips(img.into_rgba8())),
+                    Err(e) => eprintln!("texture {}: {e}", path.display()),
+                }
+            });
+        }
+    });
+    out.into_iter().map(|m| m.into_inner().unwrap()).collect()
+}
+
+// 2x2 box filtered chain, all levels packed one after another
+fn mips(img: image::RgbaImage) -> Mips {
     let (w, h) = img.dimensions();
-    let mut levels = vec![img.clone()];
-    while levels.last().unwrap().width() > 1 || levels.last().unwrap().height() > 1 {
-        let p = levels.last().unwrap();
-        let next = image::imageops::resize(
-            p,
-            (p.width() / 2).max(1),
-            (p.height() / 2).max(1),
-            image::imageops::FilterType::Triangle,
-        );
-        levels.push(next);
+    let mut data = img.into_raw();
+    let (mut cw, mut ch, mut at, mut levels) = (w, h, 0usize, 1);
+    while cw > 1 || ch > 1 {
+        let (nw, nh) = ((cw / 2).max(1), (ch / 2).max(1));
+        let mut next = vec![0u8; (nw * nh * 4) as usize];
+        {
+            let src = &data[at..];
+            for y in 0..nh {
+                let (y0, y1) = ((y * 2).min(ch - 1), (y * 2 + 1).min(ch - 1));
+                for x in 0..nw {
+                    let (x0, x1) = ((x * 2).min(cw - 1), (x * 2 + 1).min(cw - 1));
+                    let o = ((y * nw + x) * 4) as usize;
+                    for k in 0..4 {
+                        let px = |xx: u32, yy: u32| src[((yy * cw + xx) * 4) as usize + k] as u32;
+                        next[o + k] = ((px(x0, y0) + px(x1, y0) + px(x0, y1) + px(x1, y1) + 2) / 4) as u8;
+                    }
+                }
+            }
+        }
+        at = data.len();
+        data.extend_from_slice(&next);
+        (cw, ch) = (nw, nh);
+        levels += 1;
     }
-    let data: Vec<u8> = levels.iter().flat_map(|l| l.as_raw().iter().copied()).collect();
+    Mips { w, h, levels, data }
+}
+
+fn upload_mips(device: &wgpu::Device, queue: &wgpu::Queue, m: &Mips, srgb: bool) -> wgpu::TextureView {
     device
         .create_texture_with_data(
             queue,
             &wgpu::TextureDescriptor {
                 label: None,
-                size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
-                mip_level_count: levels.len() as u32,
+                size: wgpu::Extent3d { width: m.w, height: m.h, depth_or_array_layers: 1 },
+                mip_level_count: m.levels,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: if srgb { wgpu::TextureFormat::Rgba8UnormSrgb } else { wgpu::TextureFormat::Rgba8Unorm },
@@ -807,7 +856,7 @@ fn upload_texture(device: &wgpu::Device, queue: &wgpu::Queue, img: &image::RgbaI
                 texture_binding_view_dimension: None,
             },
             TextureDataOrder::LayerMajor,
-            &data,
+            &m.data,
         )
         .create_view(&Default::default())
 }
