@@ -101,9 +101,7 @@ impl Skeleton {
         }
     }
 
-    pub fn skin(&self, pose: &Pose, out: &mut Vec<Mat4>) {
-        let mut global = Vec::new();
-        self.globals(pose, &mut global);
+    pub fn skin(&self, global: &[Mat4], out: &mut Vec<Mat4>) {
         out.clear();
         out.extend((0..self.len()).map(|i| global[i] * Mat4::from_translation(-self.rest[i])));
     }

@@ -34,12 +34,14 @@ impl Legs {
     }
 
     // pose.pos of an ankle is read as an offset of its foot from the standing spot and is then cleared
-    pub fn solve(&self, skel: &Skeleton, pose: &mut Pose, lift: f32) {
+    // g may come from before the arms were moved, they do not affect the legs
+    pub fn solve(&self, skel: &Skeleton, pose: &mut Pose, lift: f32, g: &mut Vec<Mat4>) {
         if self.legs.is_empty() {
             return;
         }
-        let mut g: Vec<Mat4> = Vec::new();
-        skel.globals(pose, &mut g);
+        if g.is_empty() {
+            skel.globals(pose, g);
+        }
         let root = self.root.map_or(Mat4::IDENTITY, |r| g[r]);
         let root_rot = Quat::from_mat4(&root);
 
