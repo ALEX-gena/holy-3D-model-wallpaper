@@ -68,7 +68,42 @@ fn kind(name: &str) -> f32 {
     }
 }
 
-fn tangents(model: &pmx::Model) -> Vec<([f32; 3], [f32; 3])> {
+// face normals pulled toward a sphere around the face, which keeps shadows on it clean.
+// A face shadow map shipped with a model could replace this later.
+fn round_faces(model: &pmx::Model, amount: f32) -> Vec<[f32; 3]> {
+    let mut normals: Vec<[f32; 3]> = model.vertices.iter().map(|v| v.normal).collect();
+    if amount <= 0.0 {
+        return normals;
+    }
+    let mut face = Vec::new();
+    let mut at = 0usize;
+    for m in &model.materials {
+        let n = m.index_count as usize;
+        if m.name.to_lowercase().starts_with("face") {
+            face.extend(model.indices[at..at + n].iter().map(|&i| i as usize));
+        }
+        at += n;
+    }
+    face.sort_unstable();
+    face.dedup();
+    if face.is_empty() {
+        return normals;
+    }
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for &i in &face {
+        lo = lo.min(Vec3::from(model.vertices[i].pos));
+        hi = hi.max(Vec3::from(model.vertices[i].pos));
+    }
+    let center = (lo + hi) * 0.5;
+    for &i in &face {
+        let v = &model.vertices[i];
+        let sphere = (Vec3::from(v.pos) - center).normalize_or_zero();
+        normals[i] = (Vec3::from(v.normal) + (sphere - Vec3::from(v.normal)) * amount).normalize_or_zero().into();
+    }
+    normals
+}
+
+fn tangents(model: &pmx::Model, normals: &[[f32; 3]]) -> Vec<([f32; 3], [f32; 3])> {
     let n = model.vertices.len();
     let mut t = vec![Vec3::ZERO; n];
     let mut b = vec![Vec3::ZERO; n];
@@ -94,7 +129,7 @@ fn tangents(model: &pmx::Model) -> Vec<([f32; 3], [f32; 3])> {
     }
     (0..n)
         .map(|i| {
-            let nrm = Vec3::from(model.vertices[i].normal);
+            let nrm = Vec3::from(normals[i]);
             let tan = (t[i] - nrm * nrm.dot(t[i])).normalize_or_zero();
             let bit = (b[i] - nrm * nrm.dot(b[i]) - tan * tan.dot(b[i])).normalize_or_zero();
             (tan.into(), bit.into())
@@ -403,14 +438,15 @@ impl Renderer {
             ],
         });
 
-        let tb = tangents(model);
+        let normals = round_faces(model, toon.face_round);
+        let tb = tangents(model, &normals);
         let verts: Vec<GpuVertex> = model
             .vertices
             .iter()
-            .zip(&tb)
-            .map(|(v, &(tangent, bitangent))| GpuVertex {
+            .zip(tb.iter().zip(&normals))
+            .map(|(v, (&(tangent, bitangent), &normal))| GpuVertex {
                 pos: v.pos,
-                normal: v.normal,
+                normal,
                 uv: v.uv,
                 bones: v.bones.map(|b| b.clamp(0, MAX_BONES as i32 - 1) as u32),
                 weights: v.weights,
