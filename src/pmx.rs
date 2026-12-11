@@ -52,6 +52,7 @@ pub enum Toon {
     Shared(u8),
 }
 
+#[derive(Clone)]
 pub struct Bone {
     pub name: String,
     pub pos: [f32; 3],
@@ -62,6 +63,7 @@ pub struct Bone {
     pub ik: Option<Ik>,
 }
 
+#[derive(Clone)]
 pub struct Ik {
     pub target: i32,
     pub iterations: i32,
@@ -69,6 +71,7 @@ pub struct Ik {
     pub links: Vec<IkLink>,
 }
 
+#[derive(Clone)]
 pub struct IkLink {
     pub bone: i32,
     pub limits: Option<([f32; 3], [f32; 3])>,

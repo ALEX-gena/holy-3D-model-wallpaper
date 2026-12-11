@@ -35,6 +35,18 @@ impl Skeleton {
             _ => None,
         };
 
+        // skirt bones hang from the chest in the file; they belong to the hips
+        let mut bones = bones.to_vec();
+        if let Some(hips) = bones.iter().position(|b| b.name == "下半身") {
+            let chest = bones.iter().position(|b| b.name == "上半身2").map(|i| i as i32);
+            for b in bones.iter_mut() {
+                if b.name.starts_with("Skirt_") && Some(b.parent) == chest {
+                    b.parent = hips as i32;
+                }
+            }
+        }
+        let bones = &bones[..];
+
         let depth: Vec<usize> = (0..n)
             .map(|mut i| {
                 let mut d = 0;
@@ -69,7 +81,34 @@ impl Skeleton {
         self.names.iter().position(|n| n == name)
     }
 
+    pub fn name(&self, i: usize) -> &str {
+        &self.names[i]
+    }
+
+    pub fn rest(&self, i: usize) -> Vec3 {
+        self.rest[i]
+    }
+
+    pub fn parent(&self, i: usize) -> Option<usize> {
+        (self.parent[i] >= 0).then(|| self.parent[i] as usize)
+    }
+
+    // offset of a bone from its parent in the rest pose
+    pub fn offset(&self, i: usize) -> Vec3 {
+        match self.parent[i] {
+            p if p >= 0 => self.rest[i] - self.rest[p as usize],
+            _ => self.rest[i],
+        }
+    }
+
     pub fn skin(&self, pose: &Pose, out: &mut Vec<Mat4>) {
+        let mut global = Vec::new();
+        self.globals(pose, &mut global);
+        out.clear();
+        out.extend((0..self.len()).map(|i| global[i] * Mat4::from_translation(-self.rest[i])));
+    }
+
+    pub fn globals(&self, pose: &Pose, global: &mut Vec<Mat4>) {
         let n = self.len();
         let mut rot = pose.rot.clone();
         let mut pos = pose.pos.clone();
@@ -88,7 +127,8 @@ impl Skeleton {
             }
         }
 
-        let mut global = vec![Mat4::IDENTITY; n];
+        global.clear();
+        global.resize(n, Mat4::IDENTITY);
         for &i in &self.topo {
             let offset = match self.parent[i] {
                 p if p >= 0 => self.rest[i] - self.rest[p as usize],
@@ -100,8 +140,5 @@ impl Skeleton {
                 _ => local,
             };
         }
-
-        out.clear();
-        out.extend((0..n).map(|i| global[i] * Mat4::from_translation(-self.rest[i])));
     }
 }
