@@ -19,7 +19,7 @@ pub struct PhysCfg {
 
 impl Default for PhysCfg {
     fn default() -> Self {
-        PhysCfg { enabled: true, gravity: 0.0, drag: 14.0, hair: 40.0, skirt: 80.0, jacket: 90.0, cloth: 45.0 }
+        PhysCfg { enabled: true, gravity: 0.0, drag: 14.0, hair: 110.0, skirt: 80.0, jacket: 90.0, cloth: 45.0 }
     }
 }
 
@@ -37,6 +37,7 @@ struct Node {
 #[derive(Clone, Copy)]
 enum Family {
     Hair,
+    Bangs,
     Skirt,
     Jacket,
     Cloth,
@@ -45,10 +46,14 @@ enum Family {
 pub struct Phys {
     nodes: Vec<Node>,
     g: Vec<Mat4>,
+    head: Option<usize>,
+    scale: f32,
 }
 
 fn family(name: &str) -> Option<Family> {
-    if name.starts_with("Hair_") || name.starts_with("Bangs_") {
+    if name.starts_with("Bangs_") {
+        Some(Family::Bangs)
+    } else if name.starts_with("Hair_") {
         Some(Family::Hair)
     } else if name.starts_with("Skirt_") {
         Some(Family::Skirt)
@@ -95,7 +100,9 @@ impl Phys {
             nodes.push(Node { bone: i, parent: skel.parent(i), len, rest_dir: dir, family: f, tail: Vec3::ZERO, prev: Vec3::ZERO, ready: false });
         }
         nodes.sort_by_key(|nd| depth(nd.bone));
-        Phys { nodes, g: Vec::new() }
+        let head = skel.find("頭");
+        let scale = head.map_or(1.0, |h| skel.rest(h).y / 17.68);
+        Phys { nodes, g: Vec::new(), head, scale }
     }
 
     pub fn reset(&mut self) {
@@ -115,6 +122,11 @@ impl Phys {
         let gravity = Vec3::new(0.0, -cfg.gravity, 0.0);
 
         skel.globals(pose, &mut self.g);
+        // hair must not sink into the skull when the head turns or tilts
+        let (hc, hr) = match self.head {
+            Some(h) => (self.g[h].transform_point3(Vec3::new(0.0, 0.55 * self.scale, 0.0)), 1.3 * self.scale),
+            None => (Vec3::ZERO, 0.0),
+        };
         let mut moving = 0.0;
         for nd in &mut self.nodes {
             let gp = nd.parent.map_or(Mat4::IDENTITY, |p| self.g[p]);
@@ -128,7 +140,8 @@ impl Phys {
             }
             // columns of the skirt and jacket are independent chains, so they only get a small swing
             let (k, limit, inertia) = match nd.family {
-                Family::Hair => (cfg.hair, 0.5, 0.8),
+                Family::Hair => (cfg.hair, 0.4, 0.6),
+                Family::Bangs => (cfg.hair * 2.0, 0.15, 0.5),
                 Family::Skirt => (cfg.skirt, 0.035, 0.5),
                 Family::Jacket => (cfg.jacket, 0.05, 0.5),
                 Family::Cloth => (cfg.cloth, 0.25, 0.7),
@@ -139,6 +152,13 @@ impl Phys {
                 nd.tail += vel + (k * (rest_tail - nd.tail) + gravity) * h * h;
                 let d = nd.tail - head;
                 nd.tail = head + d.normalize_or_zero() * nd.len;
+                if matches!(nd.family, Family::Hair | Family::Bangs) {
+                    let o = nd.tail - hc;
+                    if o.length() < hr {
+                        let t = hc + o.normalize_or_zero() * hr;
+                        nd.tail = head + (t - head).normalize_or_zero() * nd.len;
+                    }
+                }
             }
             moving += (nd.tail - nd.prev).length();
 
