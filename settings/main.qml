@@ -281,7 +281,7 @@ Kirigami.ApplicationWindow {
                 }
 
                 QQC2.Label {
-                    text: "Press a pose to play it now."
+                    text: "Press a pose to play it now.\n\nTouch reactions need no click: move the cursor onto her head, hand or shoulder and keep moving it there for a moment (the wallpaper sits behind windows, so it cannot receive clicks). Head: pat, hand: shy, shoulder: ticklish."
                     opacity: 0.7
                 }
 

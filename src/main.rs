@@ -79,6 +79,7 @@ struct App {
     play_n: i64,
     special_at: Instant,
     special_last: String,
+    recent: Vec<String>,
     window: Option<(String, String)>,
     seq: std::collections::HashMap<usize, usize>,
     rng: Rng,
@@ -188,6 +189,7 @@ fn main() -> Result<()> {
         play_n: -1,
         special_at: Instant::now(),
         special_last: String::new(),
+        recent: Vec::new(),
         window: None,
         seq: Default::default(),
         rng: Rng::new(),
@@ -638,12 +640,13 @@ impl App {
                         *c
                     }
                     config::Order::Random => {
-                        let cur = names.iter().position(|x| *x == self.pose_name);
-                        let mut i = self.rng.next() as usize % n;
-                        if Some(i) == cur {
-                            i = (i + 1 + self.rng.next() as usize % (n - 1)) % n;
+                        // skip the last few poses so the same few do not keep coming back
+                        let keep = (n / 2).min(5);
+                        let fresh: Vec<usize> = (0..n).filter(|i| !self.recent.iter().rev().take(keep).any(|r| *r == names[*i]) && names[*i] != self.pose_name).collect();
+                        match fresh.len() {
+                            0 => (self.rng.next() as usize) % n,
+                            m => fresh[self.rng.next() as usize % m],
                         }
-                        i
                     }
                 };
                 names[i].clone()
@@ -668,6 +671,8 @@ impl App {
         let cur = self.anim.current(Instant::now());
         self.anim.go(&name, &cur);
         self.anim.cue(&name);
+        self.recent.push(name.clone());
+        self.recent.truncate(0.max(self.recent.len()).min(64));
         self.pose_name = name;
     }
 

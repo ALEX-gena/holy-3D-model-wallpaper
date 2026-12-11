@@ -297,7 +297,7 @@ shots = ["low", "flash"]
 "怒り" = 0.4
 "口角下げ" = 0.5
 [poses.annoyed.move]
-"センター" = [0.3, -0.05, 0]
+"センター" = [0.45, -0.05, 0]
 [poses.annoyed.cam]
 zoom = 1.04
 yaw = 8
@@ -462,11 +462,11 @@ y = -0.03
 
 [[rules]]
 class = "firefox"
-pose = ["look_down", "happy", "look_side", "lean", "joy"]
+pose = ["look_down", "happy", "look_side", "lean", "joy", "relax", "curious", "wave", "playful", "hip", "stretch", "think", "brow_hand", "surprised", "sleepy"]
 
 [[rules]]
 class = "org.kde.konsole"
-pose = ["look_down", "annoyed", "tsundere", "lean"]
+pose = ["look_down", "annoyed", "tsundere", "lean", "think", "hip", "hands_back", "brow_hand", "curious", "relax", "stretch", "sleepy"]
 
 [[desktops]]
 index = 1
@@ -474,11 +474,11 @@ pose = ["idle", "relax"]
 
 [poses.loom]
 shots = []
-"首" = [-3, 0, 3]
-"頭" = [-4, -8, 6]
-"上半身" = [12, 0, -5]
-"上半身2" = [5, 0, -2]
-"下半身" = [0, 0, 5]
+"首" = [-5, 4, 6]
+"頭" = [-9, 6, 12]
+"上半身" = [10, 0, -8]
+"上半身2" = [4, 0, -4]
+"下半身" = [0, 0, 7]
 "左肩" = [0, 0, -3]
 "右肩" = [0, 0, 3]
 "左腕" = [5, 0, -44]
@@ -499,10 +499,10 @@ pitch = -34
 
 [poses.skirt_shy]
 shots = []
-"首" = [-3, -6, 4]
-"頭" = [-5, -14, 6]
-"上半身" = [5, 0, 3]
-"上半身2" = [2, 0, 0]
+"首" = [-5, 2, 6]
+"頭" = [-8, 4, 12]
+"上半身" = [6, 0, -11]
+"上半身2" = [2, 0, -3]
 "左肩" = [0, 0, -4]
 "右肩" = [0, 0, 4]
 "左腕" = [14, 14, -66]
@@ -511,6 +511,7 @@ shots = []
 "右ひじ" = [0, -42, 0]
 "左手捩" = [80, 0, 0]
 "右手捩" = [80, 0, 0]
+"下半身" = [0, 0, 10]
 [poses.skirt_shy.face]
 "照れ" = 1
 "困る" = 0.7
@@ -700,6 +701,7 @@ shots = []
 "困る" = 0.7
 "口横縮げ" = 0.3
 [poses.low_shy.move]
+"センター" = [0.35, 0, 0]
 "左足首" = [0.25, 0, 0]
 "右足首" = [-0.25, 0, 0]
 [poses.low_shy.cam]
