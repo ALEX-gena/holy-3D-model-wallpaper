@@ -152,7 +152,11 @@ fn info(path: &str) -> Result<()> {
     let dir = std::path::Path::new(path).parent().unwrap();
     for (i, t) in m.textures.iter().enumerate() {
         match tex::find(dir, t).and_then(|p| Ok(image::open(p)?)) {
-            Ok(img) => println!("  tex{i} {t} {}x{}", img.width(), img.height()),
+            Ok(img) => {
+                let c = tex::companions(dir, t);
+                let n = |p: &Option<std::path::PathBuf>| p.as_ref().and_then(|p| p.file_name()).map(|f| f.to_string_lossy().into_owned()).unwrap_or("-".into());
+                println!("  tex{i} {t} {}x{}  n={} rmo={} spc={}", img.width(), img.height(), n(&c.normal), n(&c.rmo), n(&c.spec));
+            }
             Err(e) => println!("  tex{i} {t} FAILED: {e}"),
         }
     }
