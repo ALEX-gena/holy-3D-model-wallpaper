@@ -1,3 +1,4 @@
+mod gfx;
 mod pmx;
 mod tex;
 
@@ -42,13 +43,20 @@ struct App {
 struct Gpu {
     adapter: wgpu::Adapter,
     device: wgpu::Device,
-    queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
+    format: wgpu::TextureFormat,
+    renderer: gfx::Renderer,
 }
 
 fn main() -> Result<()> {
-    if let Some(path) = std::env::args().nth(1) {
-        return info(&path);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("info") => return info(args.get(1).context("usage: info <pmx>")?),
+        Some("shot") => {
+            let (m, out) = (args.get(1), args.get(2));
+            return shot(m.context("usage: shot <pmx> <png>")?, out.context("usage: shot <pmx> <png>")?);
+        }
+        _ => {}
     }
 
     let conn = Connection::connect_to_env().context("no wayland display")?;
@@ -72,7 +80,9 @@ fn main() -> Result<()> {
     layer.set_size(0, 0);
     layer.commit();
 
-    let gpu = init_gpu(&conn, &layer)?;
+    let model_path = std::env::var("HOLY_MODEL")
+        .unwrap_or_else(|_| "models/asteria/GirlsFrontline AsteriaDefault.pmx".into());
+    let gpu = init_gpu(&conn, &layer, &model_path)?;
 
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -111,7 +121,7 @@ fn info(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn init_gpu(conn: &Connection, layer: &LayerSurface) -> Result<Gpu> {
+fn init_gpu(conn: &Connection, layer: &LayerSurface, model_path: &str) -> Result<Gpu> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -137,13 +147,79 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface) -> Result<Gpu> {
     .context("no adapter")?;
     let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
 
-    Ok(Gpu { adapter, device, queue, surface })
+    let format = surface
+        .get_capabilities(&adapter)
+        .formats
+        .into_iter()
+        .find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb))
+        .context("no sRGB surface format")?;
+    let model = pmx::load(&std::fs::read(model_path)?)?;
+    let dir = std::path::Path::new(model_path).parent().unwrap();
+    let renderer = gfx::Renderer::new(device.clone(), queue, format, &model, dir)?;
+
+    Ok(Gpu { adapter, device, surface, format, renderer })
+}
+
+fn shot(model_path: &str, out: &str) -> Result<()> {
+    let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+    desc.backends = wgpu::Backends::VULKAN;
+    let instance = wgpu::Instance::new(desc);
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let model = pmx::load(&std::fs::read(model_path)?)?;
+    let dir = std::path::Path::new(model_path).parent().unwrap();
+    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir)?;
+
+    let (w, h) = (1080u32, 1350u32);
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: None,
+        size: wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    renderer.draw(&tex.create_view(&Default::default()), (w, h), wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 });
+
+    let row = w * 4;
+    let padded = row.div_ceil(256) * 256;
+    let buf = device.create_buffer(&wgpu::BufferDescriptor {
+        label: None,
+        size: (padded * h) as u64,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut enc = device.create_command_encoder(&Default::default());
+    enc.copy_texture_to_buffer(
+        tex.as_image_copy(),
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buf,
+            layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded), rows_per_image: Some(h) },
+        },
+        wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+    );
+    queue.submit(Some(enc.finish()));
+    buf.slice(..).map_async(wgpu::MapMode::Read, |r| r.unwrap());
+    device.poll(wgpu::PollType::wait_indefinitely())?;
+
+    let data = buf.slice(..).get_mapped_range()?;
+    let mut pixels = Vec::with_capacity((row * h) as usize);
+    for y in 0..h {
+        pixels.extend_from_slice(&data[(y * padded) as usize..(y * padded + row) as usize]);
+    }
+    image::RgbaImage::from_raw(w, h, pixels).unwrap().save(out)?;
+    Ok(())
 }
 
 impl App {
     fn draw(&mut self) {
         let (w, h) = self.size;
-        let g = &self.gpu;
+        let g = &mut self.gpu;
         let caps = g.surface.get_capabilities(&g.adapter);
         let alpha = if caps.alpha_modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
             wgpu::CompositeAlphaMode::PreMultiplied
@@ -154,7 +230,7 @@ impl App {
             &g.device,
             &wgpu::SurfaceConfiguration {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                format: caps.formats[0],
+                format: g.format,
                 color_space: wgpu::SurfaceColorSpace::Auto,
                 width: w,
                 height: h,
@@ -170,22 +246,8 @@ impl App {
             _ => return,
         };
         let view = frame.texture.create_view(&Default::default());
-        let mut enc = g.device.create_command_encoder(&Default::default());
-        enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        g.queue.submit(Some(enc.finish()));
-        g.queue.present(frame);
+        self.gpu.renderer.draw(&view, (w, h), wgpu::Color { r: 0.05, g: 0.08, b: 0.12, a: 1.0 });
+        self.gpu.renderer.present(frame);
     }
 }
 
