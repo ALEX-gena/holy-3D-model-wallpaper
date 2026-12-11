@@ -25,6 +25,11 @@ pub struct Config {
     // bone name parts of the hair, skirt, jacket and cloth chains; other models name them differently
     #[serde(default)]
     pub groups: crate::phys::Groups,
+    // per model overrides, keyed by a part of the model file name
+    #[serde(default)]
+    pub profiles: HashMap<String, Profile>,
+    #[serde(skip)]
+    pub arm_down: f32,
     // folders searched for models in the settings app; the folder above the current model by default
     #[serde(default)]
     pub model_dirs: Vec<String>,
@@ -53,6 +58,14 @@ pub struct Config {
     pub desktop_default: Option<Poses>,
     #[serde(skip)]
     pub dir: PathBuf,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Profile {
+    // degrees added to the arm pose of every pose, for models whose rest pose holds the arms higher
+    pub arm_down: f32,
+    pub groups: Option<crate::phys::Groups>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -252,6 +265,13 @@ impl Config {
         } else if std::env::var_os("HOLY_CONFIG").is_none() {
             if let Some(m) = crate::settings::chosen_model() {
                 cfg.model = m;
+            }
+        }
+        let stem = cfg.model_path().file_stem().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        if let Some(p) = cfg.profiles.iter().find(|(k, _)| stem.contains(&k.to_lowercase())).map(|(_, p)| p) {
+            cfg.arm_down = p.arm_down;
+            if let Some(g) = &p.groups {
+                cfg.groups = g.clone();
             }
         }
         Ok(cfg)

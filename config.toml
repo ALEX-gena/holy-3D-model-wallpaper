@@ -1024,3 +1024,22 @@ shots = []
 [poses.ticklish.accent]
 "はぅ" = 0.9
 "あ" = 0.5
+
+# other models: the arm angle added to every pose and the bone names that swing
+[profiles.mityl]
+arm_down = 22
+[profiles.mityl.groups]
+hair = ["Hair"]
+bangs = ["Bangs"]
+skirt = ["Skirt_"]
+jacket = ["Jacket_"]
+cloth = ["coat_", "necktie_", "bag_", "Earrings_", "collar_", "necklace_"]
+
+[profiles.cheyanne]
+arm_down = 22
+[profiles.cheyanne.groups]
+hair = ["Hair_"]
+bangs = ["Bangs_"]
+skirt = ["Skirt_"]
+jacket = ["Jacket_"]
+cloth = ["Headwear_", "Cord_", "Bracelet_"]

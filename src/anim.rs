@@ -198,7 +198,12 @@ impl Anim {
                 match skel.find(bone) {
                     Some(i) => {
                         let k = if CORE.contains(&bone.as_str()) { cfg.intensity } else { 1.0 };
-                        p.rot[i] = euler([deg[0] * k, deg[1] * k, deg[2] * k]);
+                        let down = match bone.as_str() {
+                            "左腕" => -cfg.arm_down,
+                            "右腕" => cfg.arm_down,
+                            _ => 0.0,
+                        };
+                        p.rot[i] = euler([deg[0] * k, deg[1] * k, deg[2] * k + down]);
                     }
                     None => eprintln!("pose {name}: unknown bone {bone}"),
                 }
