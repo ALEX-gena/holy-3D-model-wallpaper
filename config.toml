@@ -1,12 +1,12 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch"]
+default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "loom", "skirt_shy", "peace_high"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 base = "stand"
 # poses used when the virtual desktop changes
-desktop_default = ["look_side", "happy", "wave", "relax", "playful", "stretch"]
+desktop_default = ["look_side", "happy", "wave", "relax", "playful", "stretch", "back_look", "peace_high", "loom"]
 
 # bone name = [x, y, z] in degrees. Every pose is applied over the base pose.
 [poses.stand]
@@ -456,3 +456,188 @@ pose = ["look_down", "annoyed", "tsundere", "lean"]
 [[desktops]]
 index = 1
 pose = ["idle", "relax"]
+
+[poses.loom]
+shots = []
+"首" = [-3, 0, 3]
+"頭" = [-4, -8, 6]
+"上半身" = [12, 0, -5]
+"上半身2" = [5, 0, -2]
+"下半身" = [0, 0, 5]
+"左肩" = [0, 0, -3]
+"右肩" = [0, 0, 3]
+"左腕" = [5, 0, -44]
+"左腕捩" = [-45, 0, 0]
+"左ひじ" = [0, 118, 0]
+"右腕" = [0, 0, 58]
+"右ひじ" = [0, -14, 0]
+[poses.loom.face]
+"口角上げ" = 1
+"じと目" = 0.45
+"笑い" = 0.2
+[poses.loom.move]
+"センター" = [0.3, -0.05, 0]
+[poses.loom.cam]
+zoom = 1.0
+yaw = -14
+pitch = -22
+
+[poses.skirt_shy]
+shots = []
+"首" = [-3, -6, 4]
+"頭" = [-5, -14, 6]
+"上半身" = [5, 0, 3]
+"上半身2" = [2, 0, 0]
+"左肩" = [0, 0, -4]
+"右肩" = [0, 0, 4]
+"左腕" = [14, 14, -66]
+"右腕" = [14, -14, 66]
+"左ひじ" = [0, 42, 0]
+"右ひじ" = [0, -42, 0]
+"左手捩" = [80, 0, 0]
+"右手捩" = [80, 0, 0]
+[poses.skirt_shy.face]
+"照れ" = 1
+"困る" = 0.7
+"口横縮げ" = 0.3
+[poses.skirt_shy.move]
+"左足首" = [0.25, 0, 0]
+"右足首" = [-0.25, 0, 0]
+[poses.skirt_shy.cam]
+zoom = 1.0
+yaw = 6
+pitch = -10
+
+[poses.peace_high]
+shots = []
+"右人指１" = [0, 0, -4]
+"右人指２" = [0, 0, 0]
+"右中指１" = [0, 0, -8]
+"右中指２" = [0, 0, 0]
+"右薬指１" = [0, 0, 62]
+"右薬指２" = [0, 0, 68]
+"右小指１" = [0, 0, 66]
+"右小指２" = [0, 0, 72]
+"右親指１" = [0, 0, 25]
+"首" = [2, -2, -5]
+"頭" = [8, -4, -12]
+"上半身" = [-2, 4, 5]
+"上半身2" = [0, 0, 2]
+"下半身" = [0, 0, -4]
+"右肩" = [0, 0, 4]
+"右腕" = [40, 0, 74]
+"右ひじ" = [0, -112, -28]
+"左腕" = [0, 0, -58]
+"左ひじ" = [0, 16, 0]
+[poses.peace_high.face]
+"ウィンク右" = 1
+"口角上げ" = 1
+"笑い" = 0.3
+[poses.peace_high.move]
+"センター" = [-0.3, -0.05, 0]
+[poses.peace_high.cam]
+zoom = 1.0
+yaw = -6
+pitch = 25
+
+[poses.back_look]
+shots = ["arc", "s_curve"]
+"首" = [0, -28, 3]
+"頭" = [-2, -34, 6]
+"上半身" = [0, 38, 0]
+"上半身2" = [0, 10, 0]
+"下半身" = [0, 26, -3]
+"左肩" = [0, 0, -3]
+"右肩" = [0, 0, 3]
+"左腕" = [4, 0, -56]
+"右腕" = [4, 0, 58]
+"左ひじ" = [0, 24, 0]
+"右ひじ" = [0, -24, 0]
+[poses.back_look.face]
+"口角上げ" = 0.6
+"照れ" = 0.4
+[poses.back_look.move]
+"センター" = [0.1, 0, 0]
+[poses.back_look.cam]
+zoom = 1.04
+yaw = 0
+pitch = 1
+
+[poses.brow_hand]
+shots = ["soft", "face"]
+"右人指１" = [0, 0, -4]
+"右人指２" = [0, 0, 0]
+"右中指１" = [0, 0, -4]
+"右中指２" = [0, 0, 0]
+"右薬指１" = [0, 0, -4]
+"右薬指２" = [0, 0, 0]
+"右小指１" = [0, 0, -4]
+"右小指２" = [0, 0, 0]
+"右親指１" = [0, 0, -2]
+"首" = [2, 3, 2]
+"頭" = [4, 4, 3]
+"上半身" = [-2, 6, 3]
+"上半身2" = [0, 3, 0]
+"右肩" = [0, 0, 4]
+"右腕" = [34, 0, 82]
+"右ひじ" = [0, -108, -30]
+"左腕" = [2, 0, -58]
+"左ひじ" = [0, 16, 0]
+[poses.brow_hand.face]
+"瞳大" = 0.4
+"口角上げ" = 0.5
+[poses.brow_hand.cam]
+zoom = 1.04
+yaw = -8
+
+[poses.hands_back]
+shots = ["arc", "truck"]
+"首" = [-1, 0, 3]
+"頭" = [3, 0, 6]
+"上半身" = [14, 0, 0]
+"上半身2" = [6, 0, 0]
+"左肩" = [0, 0, -3]
+"右肩" = [0, 0, 3]
+"左腕" = [-32, 0, -52]
+"右腕" = [-32, 0, 52]
+"左ひじ" = [0, 50, 0]
+"右ひじ" = [0, -50, 0]
+[poses.hands_back.face]
+"笑い" = 0.5
+"口角上げ" = 1
+"瞳大" = 0.3
+[poses.hands_back.move]
+"センター" = [0, -0.04, 0.1]
+[poses.hands_back.cam]
+zoom = 1.04
+yaw = 7
+pitch = 3
+
+[poses.think]
+shots = ["face", "soft"]
+"右人指１" = [0, 0, -4]
+"右人指２" = [0, 0, 0]
+"右中指１" = [0, 0, 50]
+"右中指２" = [0, 0, 56]
+"右薬指１" = [0, 0, 62]
+"右薬指２" = [0, 0, 68]
+"右小指１" = [0, 0, 66]
+"右小指２" = [0, 0, 72]
+"右親指１" = [0, 0, 25]
+"首" = [0, 6, -4]
+"頭" = [2, 10, -9]
+"上半身" = [2, 0, 3]
+"右肩" = [0, 0, 4]
+"右腕" = [48, 0, 50]
+"右ひじ" = [0, -130, -20]
+"左腕" = [28, 0, -50]
+"左腕捩" = [-55, 0, 0]
+"左ひじ" = [0, 105, 0]
+[poses.think.face]
+"困る" = 0.25
+"口横縮げ" = 0.3
+"上" = 0.4
+[poses.think.cam]
+zoom = 1.06
+yaw = -8
+pitch = 2
