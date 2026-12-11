@@ -52,8 +52,10 @@ impl Body {
         None
     }
 
-    pub fn resolve(&self, skel: &Skeleton, pose: &mut Pose) {
-        let mut g: Vec<Mat4> = Vec::new();
+    // afterwards g holds transforms that are right for every bone outside the arms, or nothing
+    pub fn resolve(&self, skel: &Skeleton, pose: &mut Pose, g: &mut Vec<Mat4>) {
+        g.clear();
+        let mut stale = true;
         for _ in 0..3 {
             let mut moved = false;
             for arm in &self.arms {
@@ -63,7 +65,10 @@ impl Body {
                     (arm.elbow, arm.elbow, arm.wrist),
                     (arm.shoulder, arm.shoulder, arm.wrist),
                 ] {
-                    skel.globals(pose, &mut g);
+                    if stale {
+                        skel.globals(pose, g);
+                        stale = false;
+                    }
                     let c = g[pivot].transform_point3(Vec3::ZERO);
                     let mut p = g[point].transform_point3(Vec3::ZERO);
                     if point == arm.wrist {
@@ -81,6 +86,7 @@ impl Body {
                     let rp = skel.parent(bone).map_or(Quat::IDENTITY, |par| Quat::from_mat4(&g[par]));
                     pose.rot[bone] = rp.inverse() * q * rp * pose.rot[bone];
                     moved = true;
+                    stale = true;
                 }
             }
             if !moved {
