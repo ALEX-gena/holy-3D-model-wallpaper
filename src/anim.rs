@@ -51,6 +51,7 @@ pub struct Anim {
     spin: Cell<(Instant, f32)>,
     phys: RefCell<crate::phys::Phys>,
     legs: crate::legs::Legs,
+    body: crate::body::Body,
     phys_cfg: Cell<crate::phys::PhysCfg>,
     phys_at: Cell<Instant>,
 }
@@ -131,6 +132,7 @@ impl Anim {
             spin: Cell::new((ago, 0.0)),
             phys: RefCell::new(phys),
             legs: crate::legs::Legs::new(&skel),
+            body: crate::body::Body::new(&skel),
             phys_cfg: Cell::new(cfg.physics),
             phys_at: Cell::new(now),
             skel,
@@ -249,6 +251,7 @@ impl Anim {
         }
 
         let looking = self.apply_look(&mut pose, now);
+        self.body.resolve(&self.skel, &mut pose);
         self.legs.solve(&self.skel, &mut pose, hop);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();

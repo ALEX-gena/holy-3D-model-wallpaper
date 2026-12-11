@@ -1,4 +1,5 @@
 mod anim;
+mod body;
 mod config;
 mod dbus;
 mod gfx;
