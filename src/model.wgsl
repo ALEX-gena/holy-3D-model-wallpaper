@@ -37,6 +37,7 @@ struct VsIn {
     @location(5) tangent: vec3<f32>,
     @location(6) bitangent: vec3<f32>,
     @location(7) edge: f32,
+    @location(8) uv2: vec2<f32>,
 }
 
 struct VsOut {
@@ -46,6 +47,7 @@ struct VsOut {
     @location(2) uv: vec2<f32>,
     @location(3) tangent: vec3<f32>,
     @location(4) bitangent: vec3<f32>,
+    @location(5) uv2: vec2<f32>,
 }
 
 @vertex
@@ -62,6 +64,7 @@ fn vs(v: VsIn) -> VsOut {
     o.tangent = (sk * vec4<f32>(v.tangent, 0.0)).xyz;
     o.bitangent = (sk * vec4<f32>(v.bitangent, 0.0)).xyz;
     o.uv = v.uv;
+    o.uv2 = v.uv2;
     return o;
 }
 
@@ -128,8 +131,10 @@ fn fs(i: VsOut) -> @location(0) vec4<f32> {
 
     // hair uses its own highlight map
     if kind > 1.5 {
-        let hl = textureSample(spec_tex, samp, i.uv).r;
-        col += KEY_COLOR * hl * pow(ndh, 6.0) * 0.9;
+        // the highlight band slides along the strand as the view angle changes
+        let slide = dot(normalize(i.bitangent), v) * g.look.z;
+        let hl = textureSample(spec_tex, samp, i.uv + vec2<f32>(0.0, slide)).rgb;
+        col += KEY_COLOR * hl * pow(ndh, 6.0) * 0.9 * g.look.y;
     }
 
     // key colored rim where light arrives, cool ambient where it does not

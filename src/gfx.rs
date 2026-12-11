@@ -18,6 +18,7 @@ struct GpuVertex {
     pos: [f32; 3],
     normal: [f32; 3],
     uv: [f32; 2],
+    uv2: [f32; 2],
     bones: [u32; 4],
     weights: [f32; 4],
     tangent: [f32; 3],
@@ -295,7 +296,7 @@ impl Renderer {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3, 7 => Float32],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3, 7 => Float32, 8 => Float32x2],
                     })],
                 },
                 primitive: wgpu::PrimitiveState {
@@ -448,6 +449,7 @@ impl Renderer {
                 pos: v.pos,
                 normal,
                 uv: v.uv,
+                uv2: v.uv2,
                 bones: v.bones.map(|b| b.clamp(0, MAX_BONES as i32 - 1) as u32),
                 weights: v.weights,
                 tangent,

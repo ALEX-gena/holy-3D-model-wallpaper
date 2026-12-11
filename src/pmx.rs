@@ -25,6 +25,8 @@ pub struct Vertex {
     pub pos: [f32; 3],
     pub normal: [f32; 3],
     pub uv: [f32; 2],
+    // first additional UV set, the main one when a model has none
+    pub uv2: [f32; 2],
     pub bones: [i32; 4],
     pub weights: [f32; 4],
     pub edge: f32,
@@ -177,8 +179,12 @@ pub fn load(data: &[u8]) -> Result<Model> {
         let pos = r.vec::<3>()?;
         let normal = r.vec::<3>()?;
         let uv = r.vec::<2>()?;
-        for _ in 0..r.uv_extra {
-            r.vec::<4>()?;
+        let mut uv2 = uv;
+        for k in 0..r.uv_extra {
+            let e = r.vec::<4>()?;
+            if k == 0 {
+                uv2 = [e[0], e[1]];
+            }
         }
         let mut bones = [-1; 4];
         let mut weights = [0.0; 4];
@@ -212,7 +218,7 @@ pub fn load(data: &[u8]) -> Result<Model> {
             t => bail!("unknown weight type {t}"),
         }
         let edge = r.f32()?;
-        vertices.push(Vertex { pos, normal, uv, bones, weights, edge });
+        vertices.push(Vertex { pos, normal, uv, uv2, bones, weights, edge });
     }
 
     let ni = r.i32()? as usize;
