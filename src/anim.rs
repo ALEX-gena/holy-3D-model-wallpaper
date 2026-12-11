@@ -11,7 +11,7 @@ use crate::pmx;
 use crate::skel::{Pose, Skeleton};
 
 const KICK_LEN: f32 = 2.2;
-const SPIN_LEN: f32 = 1.7;
+const SPIN_LEN: f32 = 1.9;
 
 // zero at both ends with a flat start and finish
 fn smoother(p: f32) -> f32 {
@@ -59,12 +59,6 @@ pub struct Anim {
 
 fn euler(d: [f32; 3]) -> Quat {
     Quat::from_euler(EulerRot::YXZ, d[1].to_radians(), d[0].to_radians(), d[2].to_radians())
-}
-
-fn ease_out_back(p: f32) -> f32 {
-    let c1 = 1.5;
-    let q = p - 1.0;
-    1.0 + (c1 + 1.0) * q * q * q + c1 * q * q
 }
 
 impl Anim {
@@ -172,7 +166,7 @@ impl Anim {
 
     pub fn pose(&self, now: Instant) -> Pose {
         let p = ((now - self.start).as_secs_f32() / self.duration.get()).clamp(0.0, 1.0);
-        let e = ease_out_back(p);
+        let e = smoother(p);
         let mut out = self.from.clone();
         for i in 0..out.rot.len() {
             if self.from.rot[i] != self.to.rot[i] {
@@ -242,29 +236,26 @@ impl Anim {
         let wave = (k * TAU * 1.6).sin() * decay;
         add(&mut pose, self.spine, [5.0 * wave, 0.0, 0.0]);
         add(&mut pose, self.head, [-8.0 * wave, 0.0, 0.0]);
-        // a full turn on the spot when the desktop changes
+        // she turns away with her head leading, then comes back around as the new pose settles
         let (since, dir) = self.spin.get();
         let sk = (now - since).as_secs_f32();
         let sp = sk / SPIN_LEN;
-        let mut hop = 0.0;
         if (0.0..1.0).contains(&sp) {
-            let angle = dir * TAU * smoother(sp);
+            let swing = (smoother(sp) * std::f32::consts::PI).sin();
+            let lead = (smoother((sp * 1.25).min(1.0)) * std::f32::consts::PI).sin();
             if let Some(i) = self.root {
-                pose.rot[i] *= Quat::from_rotation_y(angle);
+                pose.rot[i] *= Quat::from_rotation_y(dir * 0.8 * swing);
             }
-            let lift = (sp * std::f32::consts::PI).sin();
-            hop = 0.9 * lift * lift;
-            add(&mut pose, self.arm_l, [0.0, 0.0, 28.0 * lift]);
-            add(&mut pose, self.arm_r, [0.0, 0.0, -28.0 * lift]);
-            add(&mut pose, self.spine, [0.0, 0.0, -dir * 4.0 * lift]);
+            add(&mut pose, self.head, [0.0, dir * 14.0 * (lead - swing * 0.5), 0.0]);
+            add(&mut pose, self.spine, [0.0, 0.0, -dir * 2.0 * swing]);
         }
         if let Some(i) = self.center {
-            pose.pos[i] += Vec3::new(0.0, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp() + hop, 0.0);
+            pose.pos[i] += Vec3::new(0.0, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
         }
 
         let looking = self.apply_look(&mut pose, now);
         self.body.resolve(&self.skel, &mut pose);
-        self.legs.solve(&self.skel, &mut pose, hop);
+        self.legs.solve(&self.skel, &mut pose, 0.0);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get());
@@ -289,15 +280,13 @@ impl Anim {
         let mut c = Cam { zoom: 1.0, x: 0.0, y: 0.0, roll: 0.0 };
         if (0.0..1.0).contains(&p) {
             let b = (p * std::f32::consts::PI).sin();
-            c.zoom = 1.0 - 0.16 * b;
-            c.roll = dir * 0.075 * b;
-            c.x = dir * 0.03 * b;
-            c.y = 0.015 * b;
+            c.zoom = 1.0 + 0.05 * b;
+            c.roll = dir * 0.012 * b;
+            c.x = -dir * 0.02 * b;
         } else if p >= 1.0 {
             let t = sk - SPIN_LEN;
             let d = (-3.5 * t).exp();
-            c.zoom = 1.0 + 0.06 * d;
-            c.roll = -dir * 0.02 * d * (t * 7.0).sin();
+            c.zoom = 1.0 + 0.02 * d;
         } else {
             let k = (now - self.kick).as_secs_f32();
             c.zoom = 1.0 + 0.025 * (-4.0 * k).exp();
