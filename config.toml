@@ -1,7 +1,7 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = "idle"
+default = ["idle", "relax", "look_side"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
 
@@ -41,7 +41,3 @@ pose = ["look_down", "look_side", "lean"]
 [[rules]]
 class = "org.kde.konsole"
 pose = ["look_down", "lean"]
-
-[[rules]]
-class = "*"
-pose = ["relax", "look_side"]
