@@ -27,13 +27,16 @@ impl Service {
         let _ = self.0.send(Event::Focus(Focus { class, title, fullscreen }));
     }
 
-    // QML hands every number over as a double
-    fn cursor(&self, x: f64, y: f64) {
-        let _ = self.0.send(Event::Cursor(x as f32 / 1000.0, y as f32 / 1000.0));
+    // the script sends numbers as strings, DBusCall picks the wire type on its own otherwise
+    fn cursor(&self, x: String, y: String) {
+        if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
+            let _ = self.0.send(Event::Cursor(x / 1000.0, y / 1000.0));
+        }
     }
 
-    fn desktop(&self, index: f64, from: f64, count: f64, name: String) {
-        let _ = self.0.send(Event::Desktop { index: index as i32, from: from as i32, count: count as i32, name });
+    fn desktop(&self, index: String, from: String, count: String, name: String) {
+        let n = |s: &str| s.parse().unwrap_or(0);
+        let _ = self.0.send(Event::Desktop { index: n(&index), from: n(&from), count: n(&count), name });
     }
 }
 

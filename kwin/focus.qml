@@ -4,7 +4,7 @@ import org.kde.kwin
 Item {
     id: root
 
-    property int desktop: Workspace.currentDesktop.x11DesktopNumber
+    property int desktop: 0
     property real cx: -1
     property real cy: -1
 
@@ -50,7 +50,7 @@ Item {
 
         function onCurrentDesktopChanged() {
             var now = Workspace.currentDesktop.x11DesktopNumber;
-            root.send(desktopCall, [now, root.desktop, Workspace.desktops.length, Workspace.currentDesktop.name]);
+            root.send(desktopCall, [String(now), String(root.desktop), String(Workspace.desktops.length), Workspace.currentDesktop.name]);
             root.desktop = now;
         }
     }
@@ -68,11 +68,12 @@ Item {
             root.cx = p.x;
             root.cy = p.y;
             var s = Workspace.virtualScreenSize;
-            root.send(cursorCall, [Math.round(p.x * 1000 / s.width), Math.round(p.y * 1000 / s.height)]);
+            root.send(cursorCall, [String(Math.round(p.x * 1000 / s.width)), String(Math.round(p.y * 1000 / s.height))]);
         }
     }
 
     Component.onCompleted: {
+        desktop = Workspace.currentDesktop.x11DesktopNumber;
         Workspace.windows.forEach(hook);
         report(Workspace.activeWindow);
     }
