@@ -7,6 +7,7 @@ struct Globals {
 struct Mat {
     diffuse: vec4<f32>,
     ambient: vec4<f32>,
+    // has normal map, has rmo map, kind (0 cloth, 1 skin, 2 hair, 3 flat)
     params: vec4<f32>,
 }
 
@@ -31,8 +32,11 @@ struct VsIn {
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
-    @location(0) normal: vec3<f32>,
-    @location(1) uv: vec2<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) tangent: vec3<f32>,
+    @location(4) bitangent: vec3<f32>,
 }
 
 @vertex
@@ -42,19 +46,86 @@ fn vs(v: VsIn) -> VsOut {
         + skin[v.bones.y] * v.weights.y
         + skin[v.bones.z] * v.weights.z
         + skin[v.bones.w] * v.weights.w;
-    o.clip = g.view_proj * (sk * vec4<f32>(v.pos, 1.0));
+    let p = sk * vec4<f32>(v.pos, 1.0);
+    o.world = p.xyz;
+    o.clip = g.view_proj * p;
     o.normal = (sk * vec4<f32>(v.normal, 0.0)).xyz;
+    o.tangent = (sk * vec4<f32>(v.tangent, 0.0)).xyz;
+    o.bitangent = (sk * vec4<f32>(v.bitangent, 0.0)).xyz;
     o.uv = v.uv;
     return o;
 }
 
+const KEY_COLOR = vec3<f32>(1.0, 0.97, 0.93);
+const RIM_COLOR = vec3<f32>(0.62, 0.72, 1.0);
+
 @fragment
 fn fs(i: VsOut) -> @location(0) vec4<f32> {
-    let base = textureSample(base_tex, samp, i.uv) * m.diffuse;
-    if base.a < 0.5 {
+    let tex = textureSample(base_tex, samp, i.uv);
+    let base = tex.rgb * m.diffuse.rgb;
+    if tex.a * m.diffuse.a < 0.5 {
         discard;
     }
-    let n = normalize(i.normal);
-    let l = dot(n, normalize(-g.light.xyz)) * 0.5 + 0.5;
-    return vec4<f32>(base.rgb * (0.55 + 0.45 * l), 1.0);
+    let kind = m.params.z;
+
+    // unlit parts such as eyes and brows keep their painted look
+    if kind > 2.5 {
+        return vec4<f32>(base, 1.0);
+    }
+
+    var n = normalize(i.normal);
+    if m.params.x > 0.5 {
+        let t = textureSample(normal_tex, samp, i.uv).xyz * 2.0 - 1.0;
+        let tb = normalize(i.tangent);
+        let bt = normalize(i.bitangent);
+        n = normalize(tb * t.x + bt * t.y + n * t.z);
+    }
+
+    var rough = 0.6;
+    var metal = 0.0;
+    var occ = 1.0;
+    if m.params.y > 0.5 {
+        let r = textureSample(rmo_tex, samp, i.uv).rgb;
+        rough = r.r;
+        metal = smoothstep(0.45, 0.75, r.g);
+        occ = r.b;
+    }
+
+    let l = normalize(-g.light.xyz);
+    let v = normalize(g.eye.xyz - i.world);
+    let h = normalize(l + v);
+    let ndl = dot(n, l);
+    let ndv = clamp(dot(n, v), 0.0, 1.0);
+
+    // soft toon step on half lambert
+    let band = smoothstep(0.30, 0.62, ndl * 0.5 + 0.5);
+    var shade_tint = vec3<f32>(0.52, 0.54, 0.68);
+    if kind > 0.5 && kind < 1.5 {
+        shade_tint = vec3<f32>(0.80, 0.60, 0.62);
+    }
+    let shadow = base * shade_tint;
+    let lit = base * KEY_COLOR;
+    var col = mix(shadow, lit, band);
+    col = col * mix(1.0, occ, 0.85);
+    col = mix(col, col * 0.45, metal);
+
+    // highlight: crisp on metal, broad and faint on dielectrics
+    let ndh = max(dot(n, h), 0.0);
+    let soft = pow(ndh, mix(160.0, 6.0, rough)) * 0.10 * (1.0 - rough);
+    let crisp = smoothstep(0.35, 0.6, pow(ndh, mix(700.0, 30.0, rough)));
+    let spec_amt = mix(soft, crisp, metal);
+    let spec_col = mix(vec3<f32>(1.0), base * 1.6, metal);
+    col += spec_col * spec_amt * smoothstep(0.0, 0.2, ndl);
+
+    // hair uses its own highlight map
+    if kind > 1.5 {
+        let hl = textureSample(spec_tex, samp, i.uv).r;
+        col += KEY_COLOR * hl * pow(ndh, 6.0) * 0.9;
+    }
+
+    // thin rim on the lit side
+    let fres = pow(1.0 - ndv, 3.0);
+    col += RIM_COLOR * fres * clamp(ndl + 0.5, 0.0, 1.0) * 0.28;
+
+    return vec4<f32>(col, 1.0);
 }
