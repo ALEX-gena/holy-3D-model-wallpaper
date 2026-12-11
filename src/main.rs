@@ -2,6 +2,7 @@ mod anim;
 mod config;
 mod dbus;
 mod gfx;
+mod phys;
 mod pmx;
 mod settings;
 mod skel;
@@ -261,7 +262,7 @@ fn info(path: &str) -> Result<()> {
     }
     if std::env::var("BONES").is_ok() {
         for (i, b) in m.bones.iter().enumerate() {
-            println!("  b{i} {} parent={} layer={} flags={:#x} inherit={:?}", b.name, b.parent, b.layer, b.flags, b.inherit);
+            println!("  b{i} {} parent={} layer={} flags={:#x} inherit={:?} pos={:.2?}", b.name, b.parent, b.layer, b.flags, b.inherit, b.pos);
         }
     }
     if std::env::var("MORPHS").is_ok() {
@@ -393,10 +394,12 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
         let v: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
         if let [x, y] = v[..] {
             anim.look_at(x, y);
-            for i in 0..30 {
-                anim.update(t0 + Duration::from_secs_f32(secs - 3.0 + i as f32 * 0.1), &mut mats);
-            }
         }
+    }
+    // step through time so the cloth and hair have settled like they would on screen
+    let steps = (secs * 30.0) as u32;
+    for i in 0..steps {
+        anim.update(t0 + Duration::from_secs_f32(i as f32 / 30.0), &mut mats);
     }
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);

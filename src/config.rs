@@ -21,6 +21,8 @@ pub struct Config {
     #[serde(default)]
     pub look: Look,
     #[serde(default)]
+    pub physics: crate::phys::PhysCfg,
+    #[serde(default)]
     pub poses: HashMap<String, PoseDef>,
     #[serde(default)]
     pub rules: Vec<Rule>,

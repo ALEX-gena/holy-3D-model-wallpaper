@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::time::Instant;
@@ -38,6 +38,9 @@ pub struct Anim {
     look_cur: Cell<[f32; 4]>,
     look_at: Cell<Instant>,
     slide: Cell<(Instant, f32)>,
+    phys: RefCell<crate::phys::Phys>,
+    phys_cfg: Cell<crate::phys::PhysCfg>,
+    phys_at: Cell<Instant>,
 }
 
 fn euler(d: [f32; 3]) -> Quat {
@@ -82,6 +85,7 @@ impl Anim {
         }
         let rest = Pose::new(n);
         let to = cfg.default.names().first().and_then(|n| poses.get(n)).cloned().unwrap_or_else(|| rest.clone());
+        let phys = crate::phys::Phys::new(&skel);
         let first = cfg.default.names().first();
         let face = first.and_then(|n| faces.get(n)).cloned().unwrap_or_else(|| vec![0.0; morphs.len()]);
         let now = Instant::now();
@@ -104,6 +108,9 @@ impl Anim {
             look_cur: Cell::new([0.0; 4]),
             look_at: Cell::new(now),
             slide: Cell::new((ago, 0.0)),
+            phys: RefCell::new(phys),
+            phys_cfg: Cell::new(cfg.physics),
+            phys_at: Cell::new(now),
             skel,
             poses,
             from: to.clone(),
@@ -203,8 +210,11 @@ impl Anim {
 
         let looking = self.apply_look(&mut pose, now);
 
+        let dt = (now - self.phys_at.replace(now)).as_secs_f32();
+        let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get());
+
         self.skel.skin(&pose, out);
-        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || sk < 2.5 || self.blink_at(now) > 0.0 || looking
+        (now - self.start).as_secs_f32() < self.duration * 1.2 || k < KICK_LEN || sk < 2.5 || self.blink_at(now) > 0.0 || looking || swinging
     }
 
     pub fn set_look_limits(&self, l: crate::config::Look) {
