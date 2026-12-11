@@ -55,7 +55,8 @@ fn main() -> Result<()> {
         Some("info") => return info(args.get(1).context("usage: info <pmx>")?),
         Some("shot") => {
             let (m, out) = (args.get(1), args.get(2));
-            return shot(m.context("usage: shot <pmx> <png>")?, out.context("usage: shot <pmx> <png>")?);
+            let arm = args.get(3).and_then(|a| a.parse().ok()).unwrap_or(0.0);
+            return shot(m.context("usage: shot <pmx> <png> [arm]")?, out.context("usage: shot <pmx> <png> [arm]")?, arm);
         }
         _ => {}
     }
@@ -166,7 +167,7 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface, model_path: &str) -> Result
     Ok(Gpu { adapter, device, surface, format, renderer })
 }
 
-fn shot(model_path: &str, out: &str) -> Result<()> {
+fn shot(model_path: &str, out: &str, arm: f32) -> Result<()> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -177,6 +178,19 @@ fn shot(model_path: &str, out: &str) -> Result<()> {
     let model = pmx::load(&std::fs::read(model_path)?)?;
     let dir = std::path::Path::new(model_path).parent().unwrap();
     let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir)?;
+
+    let skel = skel::Skeleton::new(&model.bones);
+    let mut pose = skel::Pose::new(skel.len());
+    let lower = glam::Quat::from_rotation_z(arm.to_radians());
+    if let Some(i) = skel.find("左腕") {
+        pose.rot[i] = lower;
+    }
+    if let Some(i) = skel.find("右腕") {
+        pose.rot[i] = lower.inverse();
+    }
+    let mut mats = Vec::new();
+    skel.skin(&pose, &mut mats);
+    renderer.set_skin(&mats);
 
     let (w, h) = (1080u32, 1350u32);
     let tex = device.create_texture(&wgpu::TextureDescriptor {
