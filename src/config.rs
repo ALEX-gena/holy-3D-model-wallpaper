@@ -57,6 +57,9 @@ impl Default for Look {
 pub struct PoseDef {
     #[serde(default)]
     pub face: HashMap<String, f32>,
+    // offsets in model units: the hips for weight shift, or a foot to step
+    #[serde(default, rename = "move")]
+    pub moves: HashMap<String, [f32; 3]>,
     #[serde(flatten)]
     pub bones: HashMap<String, [f32; 3]>,
 }

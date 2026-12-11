@@ -2,6 +2,7 @@ mod anim;
 mod config;
 mod dbus;
 mod gfx;
+mod legs;
 mod phys;
 mod pmx;
 mod settings;

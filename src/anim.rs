@@ -50,6 +50,7 @@ pub struct Anim {
     look_at: Cell<Instant>,
     spin: Cell<(Instant, f32)>,
     phys: RefCell<crate::phys::Phys>,
+    legs: crate::legs::Legs,
     phys_cfg: Cell<crate::phys::PhysCfg>,
     phys_at: Cell<Instant>,
 }
@@ -83,6 +84,14 @@ impl Anim {
                 match morphs.iter().position(|m| m.name == *morph) {
                     Some(i) => f[i] = *w,
                     None => eprintln!("pose {name}: unknown morph {morph}"),
+                }
+            }
+            let mut moves = base.map(|b| b.moves.clone()).unwrap_or_default();
+            moves.extend(def.moves.iter().map(|(k, v)| (k.clone(), *v)));
+            for (bone, v) in &moves {
+                match skel.find(bone) {
+                    Some(i) => p.pos[i] = Vec3::from(*v),
+                    None => eprintln!("pose {name}: unknown bone {bone}"),
                 }
             }
             faces.insert(name.clone(), f);
@@ -121,6 +130,7 @@ impl Anim {
             look_at: Cell::new(now),
             spin: Cell::new((ago, 0.0)),
             phys: RefCell::new(phys),
+            legs: crate::legs::Legs::new(&skel),
             phys_cfg: Cell::new(cfg.physics),
             phys_at: Cell::new(now),
             skel,
@@ -163,6 +173,9 @@ impl Anim {
         for i in 0..out.rot.len() {
             if self.from.rot[i] != self.to.rot[i] {
                 out.rot[i] = self.from.rot[i].slerp(self.to.rot[i], e);
+            }
+            if self.from.pos[i] != self.to.pos[i] {
+                out.pos[i] = self.from.pos[i].lerp(self.to.pos[i], e);
             }
         }
         out
@@ -232,10 +245,11 @@ impl Anim {
             add(&mut pose, self.spine, [0.0, 0.0, -dir * 4.0 * lift]);
         }
         if let Some(i) = self.center {
-            pose.pos[i] = Vec3::new(0.0, hop + 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp(), 0.0);
+            pose.pos[i] += Vec3::new(0.0, 0.25 * (k * TAU * 2.0).sin() * (-4.0 * k).exp() + hop, 0.0);
         }
 
         let looking = self.apply_look(&mut pose, now);
+        self.legs.solve(&self.skel, &mut pose, hop);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
         let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get());
