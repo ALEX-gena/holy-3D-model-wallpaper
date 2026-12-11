@@ -33,6 +33,7 @@ struct Globals {
     // width, height, outline width in pixels per unit of edge size
     viewport: [f32; 4],
     wind: [f32; 4],
+    slash: [f32; 4],
 }
 
 #[repr(C)]
@@ -116,6 +117,7 @@ pub struct Renderer {
     pipe_both: wgpu::RenderPipeline,
     pipe_edge: wgpu::RenderPipeline,
     pipe_wind: wgpu::RenderPipeline,
+    pipe_slash: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
     skin: wgpu::Buffer,
     globals_bind: wgpu::BindGroup,
@@ -134,6 +136,8 @@ pub struct Renderer {
     pub cam: Cam,
     // strength 0..1, phase in radians, direction
     pub wind: [f32; 3],
+    // angle, progress, intensity of the diagonal speed lines
+    pub slash: [f32; 3],
 }
 
 // x and y are screen fractions (+x right, +y up), zoom multiplies the size
@@ -294,6 +298,33 @@ impl Renderer {
             cache: None,
         });
 
+        let pipe_slash = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: None,
+            layout: Some(&wind_layout),
+            vertex: wgpu::VertexState { module: &wind_shader, entry_point: Some("vs_slash"), compilation_options: Default::default(), buffers: &[] },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Always),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &wind_shader,
+                entry_point: Some("fs_slash"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: std::mem::size_of::<Globals>() as u64,
@@ -434,7 +465,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, globals, skin, globals_bind,
+            device, queue, format, pipe_cull, pipe_both, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(),
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
@@ -442,6 +473,7 @@ impl Renderer {
             view: View::default(),
             cam: Cam::default(),
             wind: [0.0; 3],
+            slash: [0.0; 3],
         })
     }
 
@@ -534,6 +566,7 @@ impl Renderer {
             eye: [eye.x, eye.y, eye.z, 0.0],
             viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32, 0.0],
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
+            slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
@@ -572,7 +605,11 @@ impl Renderer {
             }
             if self.wind[0] > 0.01 {
                 pass.set_pipeline(&self.pipe_wind);
-                pass.draw(0..60, 0..14);
+                pass.draw(0..60, 0..8);
+            }
+            if self.slash[2] > 0.01 {
+                pass.set_pipeline(&self.pipe_slash);
+                pass.draw(0..6, 0..9);
             }
         }
         self.queue.submit(Some(enc.finish()));

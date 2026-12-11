@@ -4,6 +4,7 @@ struct Globals {
     eye: vec4<f32>,
     viewport: vec4<f32>,
     wind: vec4<f32>,
+    slash: vec4<f32>,
 }
 
 struct Mat {

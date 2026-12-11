@@ -81,11 +81,13 @@ pub struct CameraCfg {
     pub chance: f32,
     pub cooldown: f32,
     pub spin: Vec<String>,
+    // seconds the camera stays in the corner it ended up in after a turn, 0 to always return
+    pub hold: f32,
 }
 
 impl Default for CameraCfg {
     fn default() -> Self {
-        CameraCfg { enabled: true, strength: 1.0, chance: 0.7, cooldown: 5.0, spin: vec!["counter".into()] }
+        CameraCfg { enabled: true, strength: 1.0, chance: 0.7, cooldown: 5.0, spin: vec!["counter".into()], hold: 30.0 }
     }
 }
 

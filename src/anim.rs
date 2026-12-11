@@ -11,6 +11,7 @@ use crate::pmx;
 use crate::shot::Kind;
 use crate::skel::{Pose, Skeleton};
 
+const PI_F: f32 = std::f32::consts::PI;
 const KICK_LEN: f32 = 1.8;
 const SPIN_LEN: f32 = 1.35;
 const CAM_SMOOTH: f32 = 0.7;
@@ -68,6 +69,8 @@ pub struct Anim {
     shot_end: Cell<Instant>,
     cam_cfg: crate::config::CameraCfg,
     seed: Cell<u32>,
+    spin_diag: Cell<f32>,
+    hold: Cell<(Instant, [f32; 3])>,
     phys: RefCell<crate::phys::Phys>,
     legs: crate::legs::Legs,
     body: crate::body::Body,
@@ -160,6 +163,8 @@ impl Anim {
             shot_prev: Cell::new((ago, [0.0; 7])),
             shot_end: Cell::new(ago),
             cam_cfg: cfg.camera.clone(),
+            spin_diag: Cell::new(0.78),
+            hold: Cell::new((ago, [0.0; 3])),
             seed: Cell::new(0x9e3779b9 ^ (ago.elapsed().as_nanos() as u32)),
             phys: RefCell::new(phys),
             legs: crate::legs::Legs::new(&skel),
@@ -378,10 +383,28 @@ impl Anim {
         self.start_shot(list[i], now);
     }
 
+    // angle, progress and intensity of the diagonal speed lines
+    pub fn slash(&self, now: Instant) -> [f32; 3] {
+        let (since, _) = self.spin.get();
+        let sp = (now - since).as_secs_f32() / SPIN_LEN;
+        if !(0.0..1.0).contains(&sp) {
+            return [0.0; 3];
+        }
+        let b = (PI_F * sp).sin();
+        [self.spin_diag.get(), sm_fade(sp), b * b]
+    }
+
     pub fn spin(&self, dir: f32) {
         let now = Instant::now();
         let dir = if dir < 0.0 { -1.0 } else { 1.0 };
         self.spin.set((now, dir));
+        let quad = (self.rand() * 4.0) as usize % 4;
+        self.spin_diag.set(std::f32::consts::FRAC_PI_4 * [1.0, 3.0, -1.0, -3.0][quad]);
+        // after the big move the camera may stay up in a corner for a while
+        if self.cam_cfg.hold > 0.0 {
+            let side = if self.rand() < 0.5 { -1.0 } else { 1.0 };
+            self.hold.set((now + std::time::Duration::from_secs_f32(self.cam_cfg.hold), [side * 0.5, 0.2, 0.0]));
+        }
         let c = &self.cam_cfg;
         let list: Vec<Kind> = c.spin.iter().filter_map(|n| Kind::parse(n)).collect();
         if c.enabled && !list.is_empty() {
@@ -397,7 +420,13 @@ impl Anim {
     // and always settles back on the goal; the turn only adds a temporary offset on top
     pub fn camera(&self, now: Instant) -> Cam {
         let dt = (now - self.cam_at.replace(now)).as_secs_f32().clamp(0.0, 0.1);
-        let g = self.cam_goal.get();
+        let mut g = self.cam_goal.get();
+        let (until, h) = self.hold.get();
+        if now < until {
+            g.yaw += h[0];
+            g.pitch += h[1];
+            g.zoom *= 1.0 + h[2];
+        }
         let mut c = self.cam_cur.get();
         let mut v = self.cam_vel.get();
         let w = 2.0 / CAM_SMOOTH;
@@ -426,6 +455,11 @@ impl Anim {
         c.y += o[4];
         c.rise = o[5];
         c.zoom *= o[6].exp();
+        let (since, _) = self.spin.get();
+        let land = ((now - since).as_secs_f32() - SPIN_LEN) / 0.7;
+        if (0.0..1.0).contains(&land) {
+            c.zoom *= 1.0 + 0.05 * (PI_F * sm_fade(land)).sin();
+        }
         c
     }
 
