@@ -1,62 +1,92 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
 idle_fps = 10
-default = ["idle", "relax", "happy", "shy", "surprised", "look_side"]
+default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
+base = "stand"
 
-# bone name = [x, y, z] in degrees, relative to the model's rest pose
+# bone name = [x, y, z] in degrees. Every pose is applied over the base pose.
+[poses.stand]
+"左腕" = [0, 0, -62]
+"右腕" = [0, 0, 62]
+"左ひじ" = [0, 10, 0]
+"右ひじ" = [0, -10, 0]
+
 [poses.idle]
-"左腕" = [0, 0, -6]
-"右腕" = [0, 0, 6]
+
+[poses.relax]
+"上半身" = [0, 0, -3]
+"下半身" = [0, 0, 3]
+"頭" = [3, -6, 4]
 
 [poses.look_down]
 "頭" = [-14, 0, 0]
 "上半身" = [8, 0, 0]
-"左腕" = [0, 0, -18]
-"右腕" = [0, 0, 18]
+"左ひじ" = [0, 22, 0]
+"右ひじ" = [0, -22, 0]
 
 [poses.look_side]
 "頭" = [-4, 16, 0]
 "上半身" = [2, -8, 0]
-"左腕" = [0, 0, -10]
-"右腕" = [0, 0, 22]
+"右腕" = [0, 0, 56]
 
 [poses.lean]
 "頭" = [-6, 0, -6]
 "上半身" = [4, 0, 6]
-"左腕" = [0, 0, -22]
-"右腕" = [0, 0, 10]
-
-[poses.relax]
-"頭" = [4, -6, 4]
-"上半身" = [-3, 4, -2]
-"左腕" = [0, 0, -12]
-"右腕" = [0, 0, 12]
+"左腕" = [0, 0, -52]
 
 [poses.happy]
 "頭" = [-2, 8, 6]
 "上半身" = [-2, 0, 3]
-"左腕" = [0, 0, -14]
-"右腕" = [0, 0, 14]
+"左腕" = [0, 0, -54]
+"右腕" = [0, 0, 54]
+"左ひじ" = [0, 25, 0]
+"右ひじ" = [0, -25, 0]
 [poses.happy.face]
 "笑い" = 1.0
 "口角上げ" = 1.0
 
+[poses.joy]
+"頭" = [-8, 0, -4]
+"上半身" = [-5, 0, 0]
+"左腕" = [10, 0, -38]
+"右腕" = [10, 0, 38]
+"左ひじ" = [0, 45, 0]
+"右ひじ" = [0, -45, 0]
+[poses.joy.face]
+"笑い" = 1.0
+"口角上げ" = 1.0
+"瞳大" = 0.5
+
 [poses.shy]
 "頭" = [-10, -10, 8]
 "上半身" = [4, 0, 4]
-"左腕" = [0, 0, -20]
-"右腕" = [0, 0, 20]
+"左腕" = [18, 0, -55]
+"右腕" = [18, 0, 55]
+"左ひじ" = [0, 75, 0]
+"右ひじ" = [0, -75, 0]
 [poses.shy.face]
 "照れ" = 1.0
 "困る" = 0.6
 
+[poses.tsundere]
+"頭" = [-3, -22, -5]
+"上半身" = [0, -10, 0]
+"左腕" = [20, 0, -50]
+"右腕" = [20, 0, 50]
+"左ひじ" = [0, 85, 0]
+"右ひじ" = [0, -85, 0]
+[poses.tsundere.face]
+"照れ" = 1.0
+"怒り" = 0.35
+"じと目" = 0.5
+
 [poses.surprised]
 "頭" = [6, 0, 0]
 "上半身" = [-6, 0, 0]
-"左腕" = [0, 0, -26]
-"右腕" = [0, 0, 26]
+"左腕" = [0, 0, -46]
+"右腕" = [0, 0, 46]
 [poses.surprised.face]
 "びっくり" = 0.8
 "お" = 0.25
@@ -64,16 +94,30 @@ order = "random"
 [poses.annoyed]
 "頭" = [-4, 0, -4]
 "上半身" = [2, 0, 0]
-"左腕" = [0, 0, -8]
-"右腕" = [0, 0, 8]
+"左腕" = [0, 0, -50]
+"左ひじ" = [0, 100, 0]
 [poses.annoyed.face]
 "じと目" = 0.8
 "怒り" = 0.4
 
+[poses.sleepy]
+"頭" = [-12, 4, 8]
+"上半身" = [5, 0, 2]
+[poses.sleepy.face]
+"なごみ" = 1.0
+
+[poses.wave]
+"頭" = [-2, 6, 6]
+"右腕" = [0, 0, -8]
+"右ひじ" = [0, 0, -65]
+[poses.wave.face]
+"笑い" = 0.6
+"口角上げ" = 1.0
+
 [[rules]]
 class = "firefox"
-pose = ["look_down", "happy", "look_side", "lean"]
+pose = ["look_down", "happy", "look_side", "lean", "joy"]
 
 [[rules]]
 class = "org.kde.konsole"
-pose = ["look_down", "annoyed", "lean"]
+pose = ["look_down", "annoyed", "tsundere", "lean"]
