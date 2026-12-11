@@ -197,10 +197,15 @@ fn main() -> Result<()> {
         .insert_source(Timer::immediate(), |_, _, app| TimeoutAction::ToDuration(app.tick()))
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
+    let mut res = Ok(());
     while !app.exit {
-        event_loop.dispatch(None, &mut app)?;
+        if let Err(e) = event_loop.dispatch(None, &mut app) {
+            res = Err(e.into());
+            break;
+        }
     }
-    Ok(())
+    dbus::unload();
+    res
 }
 
 fn info(path: &str) -> Result<()> {

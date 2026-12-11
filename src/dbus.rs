@@ -56,3 +56,12 @@ async fn load_script(conn: &zbus::Connection) -> Result<()> {
     script.call_method("run", &()).await?;
     Ok(())
 }
+
+pub fn unload() {
+    let _ = zbus::block_on(async {
+        let conn = zbus::Connection::session().await?;
+        let scripting = zbus::Proxy::new(&conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await?;
+        scripting.call_method("unloadScript", &(SCRIPT_NAME,)).await?;
+        Ok::<_, zbus::Error>(())
+    });
+}
