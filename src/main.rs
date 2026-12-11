@@ -271,7 +271,16 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     for y in 0..h {
         pixels.extend_from_slice(&data[(y * padded) as usize..(y * padded + row) as usize]);
     }
-    image::RgbaImage::from_raw(w, h, pixels).unwrap().save(out)?;
+    let mut img = image::RgbaImage::from_raw(w, h, pixels).unwrap();
+    // CROP=x,y,w,h cuts a region and enlarges it, handy for checking details
+    if let Ok(c) = std::env::var("CROP") {
+        let v: Vec<u32> = c.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if let [x, y, cw, ch] = v[..] {
+            let part = image::imageops::crop_imm(&img, x, y, cw, ch).to_image();
+            img = image::imageops::resize(&part, cw * 3, ch * 3, image::imageops::FilterType::Lanczos3);
+        }
+    }
+    img.save(out)?;
     Ok(())
 }
 
