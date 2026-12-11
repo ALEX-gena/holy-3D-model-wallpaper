@@ -1,0 +1,11 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {
+        "Id": "holy.wallpaper",
+        "Name": "3D Model Wallpaper",
+        "Description": "A 3D model that changes pose when the active window changes",
+        "Authors": [{ "Name": "John.ALEX-gena" }],
+        "Version": "0.1",
+        "License": "MIT"
+    }
+}
