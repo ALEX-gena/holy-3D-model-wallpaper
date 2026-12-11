@@ -451,7 +451,7 @@ impl App {
     fn event(&mut self, e: dbus::Event) {
         match e {
             dbus::Event::Focus(f) => self.focus(f),
-            dbus::Event::Cursor(x, y) => self.cursor(x as f32, y as f32),
+            dbus::Event::Cursor(x, y) => self.cursor(x, y),
             dbus::Event::Desktop { .. } => {}
         }
     }

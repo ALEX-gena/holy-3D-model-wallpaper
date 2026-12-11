@@ -8,24 +8,31 @@ Item {
     property real cx: -1
     property real cy: -1
 
-    function send(method) {
-        var args = ["org.holy.Wallpaper", "/org/holy/Wallpaper", "org.holy.Wallpaper", method];
-        for (var i = 1; i < arguments.length; i++) {
-            args.push(arguments[i]);
-        }
-        callDBus.apply(null, args);
+    component Call: DBusCall {
+        service: "org.holy.Wallpaper"
+        path: "/org/holy/Wallpaper"
+        dbusInterface: "org.holy.Wallpaper"
     }
 
-    function focus(w) {
+    Call { id: focusCall; method: "Focus" }
+    Call { id: cursorCall; method: "Cursor" }
+    Call { id: desktopCall; method: "Desktop" }
+
+    function send(call, args) {
+        call.arguments = args;
+        call.call();
+    }
+
+    function report(w) {
         if (w) {
-            send("Focus", w.resourceClass || "", w.caption || "", !!w.fullScreen);
+            send(focusCall, [w.resourceClass || "", w.caption || "", !!w.fullScreen]);
         }
     }
 
     function hook(w) {
         w.fullScreenChanged.connect(function () {
             if (Workspace.activeWindow === w) {
-                focus(w);
+                report(w);
             }
         });
     }
@@ -34,7 +41,7 @@ Item {
         target: Workspace
 
         function onWindowActivated(w) {
-            root.focus(w);
+            root.report(w);
         }
 
         function onWindowAdded(w) {
@@ -43,7 +50,7 @@ Item {
 
         function onCurrentDesktopChanged() {
             var now = Workspace.currentDesktop.x11DesktopNumber;
-            root.send("Desktop", now, root.desktop, Workspace.desktops.length, Workspace.currentDesktop.name);
+            root.send(desktopCall, [now, root.desktop, Workspace.desktops.length, Workspace.currentDesktop.name]);
             root.desktop = now;
         }
     }
@@ -61,12 +68,12 @@ Item {
             root.cx = p.x;
             root.cy = p.y;
             var s = Workspace.virtualScreenSize;
-            root.send("Cursor", p.x / s.width, p.y / s.height);
+            root.send(cursorCall, [Math.round(p.x * 1000 / s.width), Math.round(p.y * 1000 / s.height)]);
         }
     }
 
     Component.onCompleted: {
-        Workspace.windowList().forEach(hook);
-        focus(Workspace.activeWindow);
+        Workspace.windows.forEach(hook);
+        report(Workspace.activeWindow);
     }
 }

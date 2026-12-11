@@ -12,7 +12,7 @@ pub struct Focus {
 pub enum Event {
     Focus(Focus),
     // fractions of the whole screen area, from the top left
-    Cursor(f64, f64),
+    Cursor(f32, f32),
     Desktop { index: i32, from: i32, count: i32, name: String },
 }
 
@@ -27,8 +27,8 @@ impl Service {
         let _ = self.0.send(Event::Focus(Focus { class, title, fullscreen }));
     }
 
-    fn cursor(&self, x: f64, y: f64) {
-        let _ = self.0.send(Event::Cursor(x, y));
+    fn cursor(&self, x: i32, y: i32) {
+        let _ = self.0.send(Event::Cursor(x as f32 / 1000.0, y as f32 / 1000.0));
     }
 
     fn desktop(&self, index: i32, from: i32, count: i32, name: String) {
@@ -57,7 +57,17 @@ pub fn spawn(tx: Sender<Event>) -> Result<()> {
 // the script lives in the binary and is handed to KWin through a file in the runtime dir
 async fn load_script(conn: &zbus::Connection) -> Result<()> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let path = dir.join("holy-wallpaper-focus.qml");
+    // KWin caches QML files and directory listings, so every run gets a directory it has not seen
+    if let Ok(old) = std::fs::read_dir(&dir) {
+        for e in old.flatten() {
+            if e.file_name().to_string_lossy().starts_with("holy-wallpaper-kwin-") {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
+    let dir = dir.join(format!("holy-wallpaper-kwin-{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("focus.qml");
     std::fs::write(&path, SCRIPT)?;
 
     let scripting = zbus::Proxy::new(conn, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting").await?;
