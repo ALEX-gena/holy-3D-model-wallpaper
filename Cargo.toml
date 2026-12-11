@@ -10,7 +10,9 @@ glam = "0.34.3"
 image = { version = "0.25.10", default-features = false, features = ["png", "bmp"] }
 pollster = "1.0.3"
 raw-window-handle = "0.6.2"
+serde = { version = "1.0.230", features = ["derive"] }
 smithay-client-toolkit = "0.21.1"
+toml = "1.2.3"
 wayland-backend = { version = "0.3.17", features = ["client_system"] }
 wgpu = "31.0.1"
 zbus = "6.6.0"
