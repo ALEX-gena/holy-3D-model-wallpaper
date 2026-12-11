@@ -8,7 +8,6 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt, TextureDataOrder};
 
 use crate::{pmx, tex};
 
-const SAMPLES: u32 = 4;
 const MAX_BONES: usize = 512;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
@@ -122,6 +121,7 @@ pub struct Renderer {
     indices: wgpu::Buffer,
     draws: Vec<Draw>,
     targets: Option<Targets>,
+    samples: u32,
     center: Vec3,
     height: f32,
 }
@@ -133,6 +133,7 @@ impl Renderer {
         format: wgpu::TextureFormat,
         model: &pmx::Model,
         dir: &Path,
+        samples: u32,
     ) -> Result<Self> {
         let shader = device.create_shader_module(wgpu::include_wgsl!("model.wgsl"));
 
@@ -200,7 +201,7 @@ impl Renderer {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some(fs),
@@ -355,7 +356,7 @@ impl Renderer {
 
         Ok(Self {
             device, queue, format, pipe_cull, pipe_both, pipe_edge, globals, skin, globals_bind,
-            vertices, indices, draws, targets: None,
+            vertices, indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             height: hi.y - lo.y,
         })
@@ -441,7 +442,7 @@ impl Renderer {
                 })
                 .create_view(&Default::default())
         };
-        Targets { size, msaa: make(self.format, SAMPLES), depth: make(DEPTH, SAMPLES) }
+        Targets { size, msaa: make(self.format, self.samples), depth: make(DEPTH, self.samples) }
     }
 }
 

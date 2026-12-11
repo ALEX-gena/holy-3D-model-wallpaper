@@ -11,6 +11,8 @@ pub struct Config {
     pub transition: f32,
     #[serde(default = "default_idle_fps")]
     pub idle_fps: u32,
+    #[serde(default = "default_msaa")]
+    pub msaa: u32,
     #[serde(default = "default_pose")]
     pub default: String,
     #[serde(default)]
@@ -34,6 +36,10 @@ fn default_transition() -> f32 {
 
 fn default_idle_fps() -> u32 {
     20
+}
+
+fn default_msaa() -> u32 {
+    4
 }
 
 fn default_pose() -> String {

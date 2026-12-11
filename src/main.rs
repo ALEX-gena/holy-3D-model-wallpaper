@@ -97,7 +97,7 @@ fn main() -> Result<()> {
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let anim = anim::Anim::new(&model.bones, &cfg);
-    let gpu = init_gpu(&conn, &layer, &model, model_path.parent().unwrap())?;
+    let gpu = init_gpu(&conn, &layer, &model, model_path.parent().unwrap(), cfg.msaa)?;
 
     let mut app = App {
         registry: RegistryState::new(&globals),
@@ -170,7 +170,7 @@ fn info(path: &str) -> Result<()> {
     Ok(())
 }
 
-fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &std::path::Path) -> Result<Gpu> {
+fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &std::path::Path, msaa: u32) -> Result<Gpu> {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
@@ -202,7 +202,7 @@ fn init_gpu(conn: &Connection, layer: &LayerSurface, model: &pmx::Model, dir: &s
         .into_iter()
         .find(|f| matches!(f, wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb))
         .context("no sRGB surface format")?;
-    let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir)?;
+    let renderer = gfx::Renderer::new(device.clone(), queue, format, model, dir, msaa)?;
 
     Ok(Gpu { adapter, device, surface, format, renderer })
 }
@@ -219,7 +219,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     let model_path = cfg.model_path();
     let model = pmx::load(&std::fs::read(&model_path)?)?;
     let dir = model_path.parent().unwrap();
-    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir)?;
+    let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir, cfg.msaa)?;
 
     let mut anim = anim::Anim::new(&model.bones, &cfg);
     let t0 = Instant::now();
