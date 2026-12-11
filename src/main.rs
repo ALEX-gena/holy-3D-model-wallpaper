@@ -1,3 +1,4 @@
+mod dbus;
 mod gfx;
 mod pmx;
 mod skel;
@@ -13,6 +14,8 @@ use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_registry,
     output::{OutputHandler, OutputState},
+    reexports::calloop::{EventLoop, channel},
+    reexports::calloop_wayland_source::WaylandSource,
     reexports::client::{
         Connection, Proxy, QueueHandle,
         globals::registry_queue_init,
@@ -62,7 +65,7 @@ fn main() -> Result<()> {
     }
 
     let conn = Connection::connect_to_env().context("no wayland display")?;
-    let (globals, mut queue) = registry_queue_init(&conn)?;
+    let (globals, queue) = registry_queue_init(&conn)?;
     let qh = queue.handle();
 
     let compositor = CompositorState::bind(&globals, &qh).context("wl_compositor missing")?;
@@ -97,8 +100,24 @@ fn main() -> Result<()> {
         exit: false,
     };
 
+    let mut event_loop: EventLoop<App> = EventLoop::try_new()?;
+    WaylandSource::new(conn.clone(), queue)
+        .insert(event_loop.handle())
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    let (tx, rx) = channel::channel();
+    event_loop
+        .handle()
+        .insert_source(rx, |ev, _, app| {
+            if let channel::Event::Msg(f) = ev {
+                app.focus(f);
+            }
+        })
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    dbus::spawn(tx)?;
+
     while !app.exit {
-        queue.blocking_dispatch(&mut app)?;
+        event_loop.dispatch(None, &mut app)?;
     }
     Ok(())
 }
@@ -237,6 +256,10 @@ fn shot(model_path: &str, out: &str, arm: f32) -> Result<()> {
 }
 
 impl App {
+    fn focus(&mut self, f: dbus::Focus) {
+        println!("focus: {} | {}", f.class, f.title);
+    }
+
     fn draw(&mut self) {
         let (w, h) = self.size;
         let g = &mut self.gpu;
