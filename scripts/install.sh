@@ -26,6 +26,14 @@ else
     kpackagetool6 --type Plasma/Applet --install plasma/holy.volume
 fi
 
+if kpackagetool6 --type KWin/Effect --list | grep -q holydrop; then
+    kpackagetool6 --type KWin/Effect --upgrade kwin/holydrop
+else
+    kpackagetool6 --type KWin/Effect --install kwin/holydrop
+fi
+kwriteconfig6 --file kwinrc --group Plugins --key holydropEnabled true
+qdbus6 org.kde.KWin /KWin reconfigure
+
 # plasmashell hosts the nested compositor, so it needs this at startup
 env_dir="$HOME/.config/plasma-workspace/env"
 mkdir -p "$env_dir"
