@@ -9,8 +9,17 @@ pub struct Config {
     pub model: String,
     #[serde(default = "default_transition")]
     pub transition: f32,
-    #[serde(default = "default_idle_fps")]
-    pub idle_fps: u32,
+    // frame rate between poses while someone is around
+    #[serde(default = "default_fps")]
+    pub fps: u32,
+    // seconds without any input before dropping to sleep_fps
+    #[serde(default = "default_sleep_after")]
+    pub sleep_after: f32,
+    #[serde(default = "default_sleep_fps")]
+    pub sleep_fps: u32,
+    // window classes that show the desktop through them, so they never count as covering her
+    #[serde(default = "default_see_through")]
+    pub see_through: Vec<String>,
     #[serde(default = "default_msaa")]
     pub msaa: u32,
     #[serde(default = "default_pose")]
@@ -248,8 +257,20 @@ fn default_transition() -> f32 {
     0.5
 }
 
-fn default_idle_fps() -> u32 {
-    10
+fn default_fps() -> u32 {
+    60
+}
+
+fn default_sleep_after() -> f32 {
+    120.0
+}
+
+fn default_sleep_fps() -> u32 {
+    5
+}
+
+fn default_see_through() -> Vec<String> {
+    ["kitty", "alacritty", "foot", "ghostty", "wezterm"].map(String::from).to_vec()
 }
 
 fn default_msaa() -> u32 {

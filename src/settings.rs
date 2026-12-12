@@ -12,7 +12,9 @@ pub struct Settings {
     pub view: ViewSettings,
     pub look: Option<Look>,
     pub order: Option<Order>,
-    pub idle_fps: Option<u32>,
+    pub fps: Option<u32>,
+    pub sleep_after: Option<f32>,
+    pub sleep_fps: Option<u32>,
     pub model: Option<String>,
     pub touch: Option<bool>,
     // a pose to stay in; automatic changes are ignored while it is set

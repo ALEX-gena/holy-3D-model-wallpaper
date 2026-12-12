@@ -14,6 +14,8 @@ pub enum Event {
     // fractions of the whole screen area, from the top left
     Cursor(f32, f32),
     Desktop { index: i32, from: i32, count: i32, name: String },
+    // visible windows on the current desktop: class and rectangle in screen fractions
+    Windows(Vec<(String, [f32; 4])>),
 }
 
 const SCRIPT: &str = include_str!("../kwin/focus.qml");
@@ -32,6 +34,17 @@ impl Service {
         if let (Ok(x), Ok(y)) = (x.parse::<f32>(), y.parse::<f32>()) {
             let _ = self.0.send(Event::Cursor(x / 1000.0, y / 1000.0));
         }
+    }
+
+    // "class|x,y,w,h" per window joined by newlines, numbers in thousandths of the screen
+    fn windows(&self, list: String) {
+        let parse = |line: &str| {
+            let (class, rect) = line.split_once('|')?;
+            let v: Vec<f32> = rect.split(',').filter_map(|n| n.parse::<f32>().ok()).map(|n| n / 1000.0).collect();
+            let [x, y, w, h] = v[..] else { return None };
+            Some((class.to_string(), [x, y, x + w, y + h]))
+        };
+        let _ = self.0.send(Event::Windows(list.lines().filter_map(parse).collect()));
     }
 
     fn desktop(&self, index: String, from: String, count: String, name: String) {

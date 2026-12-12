@@ -23,7 +23,7 @@ use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_registry,
     output::{OutputHandler, OutputState},
-    reexports::calloop::{EventLoop, channel, timer::{TimeoutAction, Timer}},
+    reexports::calloop::{EventLoop, LoopHandle, RegistrationToken, channel, timer::{TimeoutAction, Timer}},
     reexports::calloop_wayland_source::WaylandSource,
     reexports::client::{
         Connection, Dispatch, Proxy, QueueHandle,
@@ -94,6 +94,12 @@ struct App {
     _fractional: Option<WpFractionalScaleV1>,
     configured: bool,
     fullscreen: bool,
+    // last input of any kind; long quiet periods drop the frame rate
+    active_at: Instant,
+    windows: Vec<(String, [f32; 4])>,
+    // set while the next frame is far off, so input has to wake the loop early
+    asleep: bool,
+    timer: Option<(LoopHandle<'static, App>, RegistrationToken)>,
     exit: bool,
 }
 
@@ -216,6 +222,10 @@ fn main() -> Result<()> {
         _fractional: fractional,
         configured: false,
         fullscreen: false,
+        active_at: Instant::now(),
+        windows: Vec::new(),
+        asleep: false,
+        timer: None,
         exit: false,
     };
 
@@ -235,10 +245,8 @@ fn main() -> Result<()> {
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     dbus::spawn(tx)?;
 
-    event_loop
-        .handle()
-        .insert_source(Timer::immediate(), |_, _, app| TimeoutAction::ToDuration(app.tick()))
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let handle = event_loop.handle();
+    app.timer = Some((handle.clone(), schedule(&handle)?));
 
     let mut res = Ok(());
     while !app.exit {
@@ -249,6 +257,12 @@ fn main() -> Result<()> {
     }
     dbus::unload();
     res
+}
+
+fn schedule(handle: &LoopHandle<'static, App>) -> Result<RegistrationToken> {
+    handle
+        .insert_source(Timer::immediate(), |_, _, app| TimeoutAction::ToDuration(app.tick()))
+        .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 // the settings window is a Qt Quick app, started through the qml6 runner
@@ -516,7 +530,16 @@ impl Rng {
 
 impl App {
     fn event(&mut self, e: dbus::Event) {
+        self.active_at = Instant::now();
+        if self.asleep {
+            self.asleep = false;
+            if let Some((h, t)) = self.timer.take() {
+                h.remove(t);
+                self.timer = schedule(&h).ok().map(|t| (h, t));
+            }
+        }
         match e {
+            dbus::Event::Windows(w) => self.windows = w,
             dbus::Event::Focus(f) => self.focus(f),
             dbus::Event::Cursor(x, y) => self.cursor(x, y),
             dbus::Event::Desktop { index, from, count, name } => self.desktop(index, from, count, &name),
@@ -669,6 +692,7 @@ impl App {
     }
 
     fn play(&mut self, name: &str) {
+        self.active_at = Instant::now();
         if name == "@spin" {
             self.desktop_until = Instant::now() + Duration::from_millis(900);
             self.anim.spin(1.0);
@@ -780,20 +804,27 @@ impl App {
         if let Some(c) = s.fix_camera {
             self.anim.fixed_cam = c;
         }
-        if let Some(f) = s.idle_fps {
-            self.cfg.idle_fps = f.clamp(1, 60);
+        if let Some(f) = s.fps {
+            self.cfg.fps = f.clamp(1, 60);
+        }
+        if let Some(t) = s.sleep_after {
+            self.cfg.sleep_after = t.max(5.0);
+        }
+        if let Some(f) = s.sleep_fps {
+            self.cfg.sleep_fps = f.clamp(1, 60);
         }
     }
 
     fn tick(&mut self) -> Duration {
         self.reload_settings();
-        let idle = Duration::from_secs_f32(1.0 / self.cfg.idle_fps.max(1) as f32);
+        let idle = Duration::from_secs_f32(1.0 / self.cfg.fps.max(1) as f32);
         if !self.configured {
             return idle;
         }
         // nothing of the wallpaper is visible behind a fullscreen window
-        if self.fullscreen {
-            return Duration::from_millis(500);
+        if self.fullscreen || self.covered() {
+            self.asleep = true;
+            return Duration::from_secs(1);
         }
         let now = Instant::now();
         let busy = self.anim.update(now, &mut self.mats);
@@ -812,7 +843,32 @@ impl App {
         self.gpu.renderer.draw(&view, self.size, self.clear);
         self.gpu.renderer.present(frame);
 
-        if busy { Duration::from_millis(1) } else { idle }
+        let resting = self.active_at.elapsed().as_secs_f32() > self.cfg.sleep_after;
+        let wait = if resting {
+            Duration::from_secs_f32(1.0 / self.cfg.sleep_fps.max(1) as f32)
+        } else if busy || self.cfg.fps >= 60 {
+            // presenting waits for the display, which paces these frames
+            Duration::from_millis(1)
+        } else {
+            idle
+        };
+        self.asleep = wait > Duration::from_millis(50);
+        wait
+    }
+
+    // true when opaque windows hide every part of the model's screen box
+    fn covered(&self) -> bool {
+        let (w, h) = self.logical;
+        let aspect = w as f32 / h.max(1) as f32;
+        let b = self.gpu.renderer.screen_box(aspect);
+        let see = |class: &str| self.cfg.see_through.iter().any(|s| class.to_lowercase().contains(&s.to_lowercase()));
+        let rects: Vec<[f32; 4]> = self.windows.iter().filter(|(c, _)| !see(c)).map(|w| w.1).collect();
+        const N: usize = 12;
+        (0..N * N).all(|i| {
+            let x = b[0] + (b[2] - b[0]) * ((i % N) as f32 + 0.5) / N as f32;
+            let y = b[1] + (b[3] - b[1]) * ((i / N) as f32 + 0.5) / N as f32;
+            !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) || rects.iter().any(|r| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])
+        })
     }
 }
 

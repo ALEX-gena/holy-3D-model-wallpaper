@@ -17,6 +17,29 @@ Item {
     Call { id: focusCall; method: "Focus" }
     Call { id: cursorCall; method: "Cursor" }
     Call { id: desktopCall; method: "Desktop" }
+    Call { id: windowsCall; method: "Windows" }
+
+    // the wallpaper stops drawing while windows cover her, so it needs to know where they are
+    Timer {
+        id: layout
+        interval: 150
+        onTriggered: {
+            var s = Workspace.virtualScreenSize;
+            var out = [];
+            Workspace.windows.forEach(function (w) {
+                if (!(w.normalWindow || w.dialog) || w.minimized || w.opacity < 1) {
+                    return;
+                }
+                if (!w.onAllDesktops && w.desktops.indexOf(Workspace.currentDesktop) < 0) {
+                    return;
+                }
+                var g = w.frameGeometry;
+                var n = function (v, d) { return Math.round(v * 1000 / d); };
+                out.push((w.resourceClass || "") + "|" + n(g.x, s.width) + "," + n(g.y, s.height) + "," + n(g.width, s.width) + "," + n(g.height, s.height));
+            });
+            root.send(windowsCall, [out.join("\n")]);
+        }
+    }
 
     function send(call, args) {
         call.arguments = args;
@@ -30,6 +53,10 @@ Item {
     }
 
     function hook(w) {
+        w.frameGeometryChanged.connect(layout.restart);
+        w.minimizedChanged.connect(layout.restart);
+        w.desktopsChanged.connect(layout.restart);
+        w.opacityChanged.connect(layout.restart);
         w.fullScreenChanged.connect(function () {
             if (Workspace.activeWindow === w) {
                 report(w);
@@ -46,12 +73,18 @@ Item {
 
         function onWindowAdded(w) {
             root.hook(w);
+            layout.restart();
+        }
+
+        function onWindowRemoved(w) {
+            layout.restart();
         }
 
         function onCurrentDesktopChanged() {
             var now = Workspace.currentDesktop.x11DesktopNumber;
             root.send(desktopCall, [String(now), String(root.desktop), String(Workspace.desktops.length), Workspace.currentDesktop.name]);
             root.desktop = now;
+            layout.restart();
         }
     }
 
@@ -76,5 +109,6 @@ Item {
         desktop = Workspace.currentDesktop.x11DesktopNumber;
         Workspace.windows.forEach(hook);
         report(Workspace.activeWindow);
+        layout.restart();
     }
 }

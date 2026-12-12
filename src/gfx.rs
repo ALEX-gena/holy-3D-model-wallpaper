@@ -185,6 +185,7 @@ pub struct Renderer {
     targets: Option<Targets>,
     samples: u32,
     center: Vec3,
+    bounds: (Vec3, Vec3),
     height: f32,
     pub view: View,
     pub cam: Cam,
@@ -593,6 +594,7 @@ impl Renderer {
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
+            bounds: (lo, hi),
             height: hi.y - lo.y,
             view: View::default(),
             cam: Cam::default(),
@@ -682,6 +684,22 @@ impl Renderer {
     pub fn project(&self, p: Vec3, aspect: f32) -> [f32; 2] {
         let c = self.camera(aspect).0 * p.extend(1.0);
         [c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5]
+    }
+
+    // screen rectangle around the model's rest box, normalized like project
+    pub fn screen_box(&self, aspect: f32) -> [f32; 4] {
+        let (lo, hi) = self.bounds;
+        let mut r = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for i in 0..8 {
+            let p = Vec3::new(
+                if i & 1 == 0 { lo.x } else { hi.x },
+                if i & 2 == 0 { lo.y } else { hi.y },
+                if i & 4 == 0 { lo.z } else { hi.z },
+            );
+            let [x, y] = self.project(p, aspect);
+            r = [r[0].min(x), r[1].min(y), r[2].max(x), r[3].max(y)];
+        }
+        r
     }
 
     pub fn draw(&mut self, target: &wgpu::TextureView, size: (u32, u32), clear: wgpu::Color) {
