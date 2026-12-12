@@ -85,7 +85,7 @@ PlasmoidItem {
         Row {
             id: bar
             height: parent.height
-                        spacing: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.smallSpacing
 
             MouseArea {
                 width: height
