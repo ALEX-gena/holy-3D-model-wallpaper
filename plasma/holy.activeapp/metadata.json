@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "John.ALEX-gena"}],
+        "Category": "Windows and Tasks",
+        "Description": "Icon of the active app; click to hide or show its window",
+        "Icon": "preferences-system-windows",
+        "Id": "holy.activeapp",
+        "License": "MIT",
+        "Name": "Active App Icon",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
