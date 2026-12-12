@@ -10,7 +10,7 @@ pub struct Config {
     #[serde(default = "default_transition")]
     pub transition: f32,
     // frame rate between poses while someone is around
-    #[serde(default = "default_fps")]
+    #[serde(default = "default_fps", alias = "idle_fps")]
     pub fps: u32,
     // seconds without any input before dropping to sleep_fps
     #[serde(default = "default_sleep_after")]

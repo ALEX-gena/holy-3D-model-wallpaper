@@ -12,6 +12,7 @@ pub struct Settings {
     pub view: ViewSettings,
     pub look: Option<Look>,
     pub order: Option<Order>,
+    #[serde(alias = "idle_fps")]
     pub fps: Option<u32>,
     pub sleep_after: Option<f32>,
     pub sleep_fps: Option<u32>,
