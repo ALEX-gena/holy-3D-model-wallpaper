@@ -852,7 +852,8 @@ impl App {
         } else {
             idle
         };
-        self.asleep = wait > Duration::from_millis(50);
+        // input wakes only the slow resting rate; at the normal rate it would add frames on every cursor move
+        self.asleep = resting;
         wait
     }
 
