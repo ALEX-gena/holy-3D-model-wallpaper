@@ -12,6 +12,7 @@ PlasmoidItem {
     property real volume: 0
     property bool muted: false
     property bool open: false
+    property bool dragging: false
 
     readonly property string sink: "@DEFAULT_AUDIO_SINK@"
 
@@ -22,7 +23,7 @@ PlasmoidItem {
         onNewData: (source, data) => {
             disconnectSource(source);
             var m = /Volume: ([0-9.]+)( \[MUTED\])?/.exec(data.stdout || "");
-            if (m && !drag.pressed) {
+            if (m && !root.dragging) {
                 root.volume = parseFloat(m[1]);
                 root.muted = !!m[2];
             }
@@ -77,7 +78,7 @@ PlasmoidItem {
             close.stop();
             root.open = true;
         }
-        onExited: if (!drag.pressed) close.restart()
+        onExited: if (!root.dragging) close.restart()
         onWheel: wheel => {
             root.open = true;
             close.restart();
@@ -87,8 +88,7 @@ PlasmoidItem {
         Row {
             id: bar
             height: parent.height
-            layoutDirection: Qt.RightToLeft
-            spacing: Kirigami.Units.smallSpacing
+                        spacing: Kirigami.Units.smallSpacing
 
             MouseArea {
                 width: height
@@ -110,7 +110,7 @@ PlasmoidItem {
 
             Item {
                 id: track
-                width: root.open || drag.pressed ? Kirigami.Units.gridUnit * 8 : 0
+                width: root.open || root.dragging ? Kirigami.Units.gridUnit * 8 : 0
                 height: bar.height
                 clip: true
                 visible: width > 0
@@ -147,6 +147,7 @@ PlasmoidItem {
 
                 MouseArea {
                     id: drag
+                    onPressedChanged: root.dragging = pressed
                     anchors.fill: parent
                     onPressed: mouse => set(mouse.x)
                     onPositionChanged: mouse => set(mouse.x)
