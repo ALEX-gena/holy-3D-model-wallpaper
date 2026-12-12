@@ -258,7 +258,7 @@ fn default_transition() -> f32 {
 }
 
 fn default_fps() -> u32 {
-    60
+    15
 }
 
 fn default_sleep_after() -> f32 {

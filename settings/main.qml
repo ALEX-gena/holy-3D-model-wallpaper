@@ -19,7 +19,7 @@ Kirigami.ApplicationWindow {
         view: { x: 0, y: 0, zoom: 1 },
         look: { enabled: true, reach: 0.6, eye_speed: 14, head_speed: 5, eye: [14, 9], head: [22, 12], neck: [8, 4] },
         order: "random",
-        fps: 60,
+        fps: 15,
         sleep_after: 120,
         sleep_fps: 5,
         model: "",

@@ -445,13 +445,13 @@ impl Anim {
                 pose.pos[i].y -= 0.35 * wind;
             }
         }
-        let looking = self.apply_look(&mut pose, now);
+        self.apply_look(&mut pose, now);
         let mut g = Vec::new();
         self.body.resolve(&self.skel, &mut pose, &mut g);
         self.legs.solve(&self.skel, &mut pose, 0.0, &mut g);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
-        let swinging = self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
+        self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);
 
         self.skel.globals(&pose, &mut g);
         let mut pts = [Vec3::ZERO; 5];
@@ -464,7 +464,8 @@ impl Anim {
         pts[0].y += 0.7;
         self.points.set(pts);
         self.skel.skin(&g, out);
-        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.5 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get() || self.blink_at(now) > 0.0 || looking || swinging
+        // only a pose change needs the full frame rate; blinking, looking around and swaying hair look fine slower
+        (now - self.start).as_secs_f32() < self.duration.get() * 1.2 + 0.5 || k < KICK_LEN || sk < SPIN_LEN + 0.5 || self.cam_busy.get() || now < self.shot_end.get()
     }
 
     // head, wrists and shoulders in model space, as of the last frame
