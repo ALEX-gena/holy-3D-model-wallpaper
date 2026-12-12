@@ -74,10 +74,7 @@ PlasmoidItem {
         hoverEnabled: true
         acceptedButtons: Qt.NoButton
 
-        onEntered: {
-            close.stop();
-            root.open = true;
-        }
+        onEntered: close.stop()
         onExited: if (!root.dragging) close.restart()
         onWheel: wheel => {
             root.open = true;
@@ -93,9 +90,14 @@ PlasmoidItem {
             MouseArea {
                 width: height
                 height: bar.height
-                onClicked: {
-                    root.muted = !root.muted;
-                    root.run("wpctl set-mute " + root.sink + " toggle");
+                acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.MiddleButton) {
+                        root.muted = !root.muted;
+                        root.run("wpctl set-mute " + root.sink + " toggle");
+                    } else {
+                        root.open = !root.open;
+                    }
                 }
 
                 Kirigami.Icon {
@@ -112,20 +114,16 @@ PlasmoidItem {
 
             Item {
                 id: track
-                width: root.open || root.dragging ? Kirigami.Units.gridUnit * 8 : 0
+                width: root.open || root.dragging ? Kirigami.Units.gridUnit * 6 : 0
                 height: bar.height
                 clip: true
                 visible: width > 0
-
-                Behavior on width {
-                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-                }
 
                 Rectangle {
                     id: line
                     anchors.verticalCenter: parent.verticalCenter
                     x: 6
-                    width: Kirigami.Units.gridUnit * 8 - 12
+                    width: Kirigami.Units.gridUnit * 6 - 12
                     height: 2
                     radius: 1
                     color: Qt.rgba(1, 1, 1, 0.25)
