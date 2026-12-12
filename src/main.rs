@@ -96,6 +96,7 @@ struct App {
     fullscreen: bool,
     // last input of any kind; long quiet periods drop the frame rate
     active_at: Instant,
+    cursor_at: Instant,
     windows: Vec<(String, [f32; 4])>,
     // set while the next frame is far off, so input has to wake the loop early
     asleep: bool,
@@ -223,6 +224,7 @@ fn main() -> Result<()> {
         configured: false,
         fullscreen: false,
         active_at: Instant::now(),
+        cursor_at: Instant::now() - Duration::from_secs(60),
         windows: Vec::new(),
         asleep: false,
         timer: None,
@@ -556,6 +558,7 @@ impl App {
         let reach = self.cfg.look.reach.max(0.05);
         self.anim.look_at((x - hx) * aspect / reach, (y - hy) / reach);
         self.pointer = (x, y);
+        self.cursor_at = Instant::now();
         self.touch(x, y, aspect);
     }
 
@@ -813,6 +816,9 @@ impl App {
         if let Some(f) = s.sleep_fps {
             self.cfg.sleep_fps = f.clamp(1, 60);
         }
+        if let Some(f) = s.look_fps {
+            self.cfg.look_fps = f.min(60);
+        }
     }
 
     fn tick(&mut self) -> Duration {
@@ -849,6 +855,8 @@ impl App {
         } else if busy || self.cfg.fps >= 60 {
             // presenting waits for the display, which paces these frames
             Duration::from_millis(1)
+        } else if self.cfg.look_fps > self.cfg.fps && self.cursor_at.elapsed() < Duration::from_millis(800) {
+            Duration::from_secs_f32(1.0 / self.cfg.look_fps as f32)
         } else {
             idle
         };

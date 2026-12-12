@@ -17,6 +17,9 @@ pub struct Config {
     pub sleep_after: f32,
     #[serde(default = "default_sleep_fps")]
     pub sleep_fps: u32,
+    // frame rate for a moment after the cursor moves, so the eyes follow smoothly; 0 is off
+    #[serde(default)]
+    pub look_fps: u32,
     // window classes that show the desktop through them, so they never count as covering her
     #[serde(default = "default_see_through")]
     pub see_through: Vec<String>,

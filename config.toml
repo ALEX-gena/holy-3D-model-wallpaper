@@ -5,6 +5,8 @@ fps = 15
 # after this many seconds without input the frame rate drops to sleep_fps
 sleep_after = 120
 sleep_fps = 5
+# for a moment after the cursor moves, so the eyes follow it smoothly; 0 is off
+look_fps = 0
 # windows of these apps show the desktop through them, so they never hide her
 see_through = ["kitty", "alacritty", "foot", "ghostty", "wezterm"]
 default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "cover_face", "sleeve_mouth", "finger_poke"]

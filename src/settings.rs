@@ -16,6 +16,7 @@ pub struct Settings {
     pub fps: Option<u32>,
     pub sleep_after: Option<f32>,
     pub sleep_fps: Option<u32>,
+    pub look_fps: Option<u32>,
     pub model: Option<String>,
     pub touch: Option<bool>,
     // a pose to stay in; automatic changes are ignored while it is set
