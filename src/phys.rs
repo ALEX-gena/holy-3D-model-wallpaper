@@ -130,8 +130,9 @@ impl Phys {
         if !cfg.enabled || self.nodes.is_empty() {
             return false;
         }
-        let dt = dt.clamp(0.0, 0.05);
-        let subs = ((dt * 120.0).ceil() as usize).clamp(1, 6);
+        // up to a quarter second per frame, so hair keeps real time at the slow frame rates
+        let dt = dt.clamp(0.0, 0.25);
+        let subs = ((dt * 120.0).ceil() as usize).clamp(1, 30);
         let h = dt / subs as f32;
         let gravity = Vec3::new(0.0, -cfg.gravity, 0.0);
 
