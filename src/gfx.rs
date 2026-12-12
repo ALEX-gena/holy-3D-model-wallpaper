@@ -812,6 +812,9 @@ struct Mips {
 }
 
 fn decode_all(files: &[(PathBuf, bool)]) -> Vec<Option<Mips>> {
+    // a fixed threshold keeps image sized buffers in mmap, so they go back to the system when
+    // freed instead of staying in the arenas of the decoding threads
+    unsafe { libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20) };
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let out: Vec<std::sync::Mutex<Option<Mips>>> = files.iter().map(|_| std::sync::Mutex::new(None)).collect();
