@@ -40,7 +40,7 @@ struct Globals {
     tune: [f32; 4],
     // face rim scale, hair highlight strength, hair highlight slide, outline from ramp
     look: [f32; 4],
-    // saturation
+    // saturation, darkening toward the feet, black lift, floor height
     grade: [f32; 4],
 }
 
@@ -699,7 +699,7 @@ impl Renderer {
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
             slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
             tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
-            grade: [self.toon.sat, 0.0, 0.0, 0.0],
+            grade: [self.toon.sat, self.toon.ground, self.toon.lift, self.center.y - self.height * 0.5],
             look: [self.toon.face_rim, self.toon.hair_shine, self.toon.hair_slide, self.toon.edge_tint as u32 as f32],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

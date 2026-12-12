@@ -155,6 +155,17 @@ fn shade(i: VsOut, base: vec3<f32>) -> vec4<f32> {
     let rim_amt = g.tune.y * mix(1.0, g.look.x, m.params.w) * 0.28;
     col += rim_col * rim * mix(0.5, 1.0, side) * rim_amt;
 
+    // light from above: cool sky fill on faces turned up, everything dimmer toward the floor
+    let up = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    col += base * vec3<f32>(0.05, 0.09, 0.10) * up * (1.0 - side);
+    let height = clamp((i.world.y - g.grade.w) / g.wind.w, 0.0, 1.0);
+    col *= 1.0 - g.grade.y * (1.0 - smoothstep(0.0, 0.8, height));
+
+    // soft shoulder so lit white cloth does not clip, and a teal floor under the blacks
+    col = col / (1.0 + 0.25 * col);
+    col = col * 1.25;
+    col += vec3<f32>(0.55, 0.9, 1.0) * g.grade.z * (1.0 - col);
+
     let grey = dot(col, vec3<f32>(0.3, 0.59, 0.11));
     col = mix(vec3<f32>(grey), col, g.grade.x);
 

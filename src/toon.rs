@@ -12,6 +12,10 @@ pub struct Toon {
     pub ramp_soft: f32,
     // color saturation, below 1 pulls the picture toward grey
     pub sat: f32,
+    // how much darker the feet are than the head, light falling from above
+    pub ground: f32,
+    // raises pure black toward a dark teal, like the haze of the game's rooms
+    pub lift: f32,
     // darkens shadows fully and lit areas by 0.6 of that
     pub dark: f32,
     // thin warm band on skin along the terminator
@@ -42,6 +46,8 @@ impl Default for Toon {
             ramp_soft: 0.09,
             dark: 0.42,
             sat: 0.9,
+            ground: 0.3,
+            lift: 0.02,
             skin_glow: 1.0,
             see_through: true,
             see_alpha: 0.5,
@@ -82,8 +88,11 @@ pub fn ramp(t: &Toon) -> Vec<u8> {
     for x in 0..RAMP_W {
         let u = x as f32 / (RAMP_W - 1) as f32;
         let band = smooth(edge - soft, edge + soft, u);
+        // cloth and hair turn over slowly like the game's lit materials, skin keeps a cleaner edge
+        let wide = smooth(edge - soft * 1.8, edge + soft * 1.8, u);
         for row in 0..3 {
-            let mut c = mix(shade[row].map(|v| v * (1.0 - k)), lit, band);
+            let b = if t.ramp && row != 1 { wide } else { band };
+            let mut c = mix(shade[row].map(|v| v * (1.0 - k)), lit, b);
             if t.ramp {
                 // lift the dark end a little so the far side never goes flat
                 let lift = 1.0 + 0.10 * (1.0 - u / edge).max(0.0);
