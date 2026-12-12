@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "John.ALEX-gena"}],
+        "Category": "Multimedia",
+        "Description": "Volume button that opens a slider to its left",
+        "Icon": "audio-volume-high",
+        "Id": "holy.volume",
+        "License": "MIT",
+        "Name": "Inline Volume",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

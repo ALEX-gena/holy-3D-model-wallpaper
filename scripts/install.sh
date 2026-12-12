@@ -20,6 +20,12 @@ else
     kpackagetool6 --type Plasma/Applet --install plasma/holy.activeapp
 fi
 
+if kpackagetool6 --type Plasma/Applet --list | grep -q holy.volume; then
+    kpackagetool6 --type Plasma/Applet --upgrade plasma/holy.volume
+else
+    kpackagetool6 --type Plasma/Applet --install plasma/holy.volume
+fi
+
 # plasmashell hosts the nested compositor, so it needs this at startup
 env_dir="$HOME/.config/plasma-workspace/env"
 mkdir -p "$env_dir"
