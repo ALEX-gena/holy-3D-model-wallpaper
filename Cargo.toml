@@ -17,3 +17,8 @@ toml = "1.2.3"
 wayland-backend = { version = "0.3.17", features = ["client_system"] }
 wgpu = "31.0.1"
 zbus = "6.6.0"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
