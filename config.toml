@@ -1,6 +1,11 @@
 model = "models/asteria/GirlsFrontline AsteriaDefault.pmx"
 transition = 0.5
-idle_fps = 10
+fps = 60
+# after this many seconds without input the frame rate drops to sleep_fps
+sleep_after = 120
+sleep_fps = 5
+# windows of these apps show the desktop through them, so they never hide her
+see_through = ["kitty", "alacritty", "foot", "ghostty", "wezterm"]
 default = ["idle", "relax", "happy", "shy", "tsundere", "surprised", "sleepy", "wave", "look_side", "curious", "playful", "hip", "stretch", "back_look", "brow_hand", "hands_back", "think", "cover_face", "sleeve_mouth", "finger_poke"]
 # "random" or "sequential", used when a rule lists several poses
 order = "random"
