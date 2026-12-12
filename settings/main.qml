@@ -19,7 +19,9 @@ Kirigami.ApplicationWindow {
         view: { x: 0, y: 0, zoom: 1 },
         look: { enabled: true, reach: 0.6, eye_speed: 14, head_speed: 5, eye: [14, 9], head: [22, 12], neck: [8, 4] },
         order: "random",
-        idle_fps: 10,
+        fps: 60,
+        sleep_after: 120,
+        sleep_fps: 5,
         model: "",
         touch: true,
         hold: "",
@@ -472,10 +474,28 @@ Kirigami.ApplicationWindow {
                     onActivated: { win.s.order = currentText; win.touch(); }
                 }
                 Slide {
-                    Kirigami.FormData.label: "Frame rate while idle:"
+                    Kirigami.FormData.label: "Frame rate:"
+                    from: 10; to: 60; stepSize: 5; decimals: 0; unit: " fps"
+                    value: win.s.fps
+                    onEdited: v => { win.s.fps = Math.round(v); win.touch(); }
+                }
+                Slide {
+                    Kirigami.FormData.label: "Slow down after no input for:"
+                    from: 30; to: 600; stepSize: 10; decimals: 0; unit: " s"
+                    value: win.s.sleep_after
+                    onEdited: v => { win.s.sleep_after = Math.round(v); win.touch(); }
+                }
+                Slide {
+                    Kirigami.FormData.label: "Frame rate after that:"
                     from: 1; to: 30; stepSize: 1; decimals: 0; unit: " fps"
-                    value: win.s.idle_fps
-                    onEdited: v => { win.s.idle_fps = Math.round(v); win.touch(); }
+                    value: win.s.sleep_fps
+                    onEdited: v => { win.s.sleep_fps = Math.round(v); win.touch(); }
+                }
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    opacity: 0.7
+                    text: "Drawing stops while windows cover her completely. Terminals listed under see_through in config.toml are treated as transparent."
                 }
             }
         }
