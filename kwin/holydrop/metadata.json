@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Id": "holydrop",
+        "Name": "Notification Drop",
+        "Description": "Notification popups drop from the top panel like a droplet",
+        "Category": "Appearance",
+        "EnabledByDefault": false,
+        "License": "MIT",
+        "Version": "0.1"
+    },
+    "X-KDE-PluginInfo-Author": "John.ALEX-gena",
+    "X-Plasma-API": "javascript"
+}
