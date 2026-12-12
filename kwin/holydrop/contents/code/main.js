@@ -2,6 +2,8 @@
 
 const inTime = 520;
 const outTime = 280;
+const rest = 0.8;
+const restOpacity = 0.92;
 
 function isNotification(w) {
     return w.notification || w.criticalNotification;
@@ -9,10 +11,11 @@ function isNotification(w) {
 
 // Scaling is centered, so the translation keeps the top edge pinned.
 // Both use one curve, so the edge stays put at every step.
+// The popup stays at the rest scale after the animation, so it takes less room.
 function squash(w, sx, sy, time, curve, reverse) {
     const off = -w.height * (1 - sy) / 2;
     const a = { x: sx, y: sy, t: off, o: 0 };
-    const b = { x: 1, y: 1, t: 0, o: 1 };
+    const b = { x: rest, y: rest, t: -w.height * (1 - rest) / 2, o: restOpacity };
     const [from, to] = reverse ? [b, a] : [a, b];
     return animate({
         window: w,
