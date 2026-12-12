@@ -119,6 +119,10 @@ PlasmoidItem {
                 clip: true
                 visible: width > 0
 
+                Behavior on width {
+                    NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                }
+
                 Rectangle {
                     id: line
                     anchors.verticalCenter: parent.verticalCenter
