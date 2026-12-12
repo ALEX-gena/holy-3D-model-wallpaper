@@ -102,6 +102,8 @@ PlasmoidItem {
                     anchors.centerIn: parent
                     width: Math.min(parent.width, parent.height) - Kirigami.Units.smallSpacing * 2
                     height: width
+                    isMask: true
+                    color: "#ececee"
                     source: root.muted || root.volume === 0 ? "audio-volume-muted"
                         : root.volume < 0.34 ? "audio-volume-low"
                         : root.volume < 0.67 ? "audio-volume-medium" : "audio-volume-high"
@@ -132,7 +134,7 @@ PlasmoidItem {
                         width: parent.width * Math.min(root.volume, 1)
                         height: parent.height
                         radius: 1
-                        color: root.muted ? Qt.rgba(1, 1, 1, 0.4) : Kirigami.Theme.highlightColor
+                        color: root.muted ? Qt.rgba(0.93, 0.93, 0.94, 0.4) : "#ececee"
                     }
 
                     Rectangle {

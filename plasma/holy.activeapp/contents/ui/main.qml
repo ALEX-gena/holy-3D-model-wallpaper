@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.kirigami as Kirigami
@@ -56,6 +57,12 @@ PlasmoidItem {
                     height: width
                     source: item.model.decoration
                     active: item.containsMouse
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        saturation: -1
+                        colorization: 0.12
+                        colorizationColor: "#ececee"
+                    }
                     opacity: item.model.IsMinimized ? 0.45 : (item.model.IsActive || item.containsMouse ? 1 : 0.75)
                 }
 
@@ -66,7 +73,7 @@ PlasmoidItem {
                     width: parent.width * 0.4
                     height: 2
                     radius: 1
-                    color: Kirigami.Theme.highlightColor
+                    color: "#ececee"
                 }
             }
         }
