@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{"Name": "John.ALEX-gena"}],
+        "Category": "Multimedia",
+        "Description": "Current Spotify track with playback buttons on hover",
+        "Icon": "emblem-music-symbolic",
+        "Id": "holy.spotify",
+        "License": "MIT",
+        "Name": "Spotify Now Playing",
+        "Version": "1.0"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
