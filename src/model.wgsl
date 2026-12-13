@@ -97,7 +97,9 @@ fn shade(i: VsOut, base: vec3<f32>) -> vec4<f32> {
 
     var n = normalize(i.normal);
     if m.params.x > 0.5 {
-        let t = textureSample(normal_tex, samp, i.uv).xyz * 2.0 - 1.0;
+        // normal maps may be two channel, so z is rebuilt
+        let xy = textureSample(normal_tex, samp, i.uv).xy * 2.0 - 1.0;
+        let t = vec3<f32>(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
         let tb = normalize(i.tangent);
         let bt = normalize(i.bitangent);
         n = normalize(tb * t.x + bt * t.y + n * t.z);
