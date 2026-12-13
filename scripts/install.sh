@@ -26,6 +26,12 @@ else
     kpackagetool6 --type Plasma/Applet --install plasma/holy.volume
 fi
 
+if kpackagetool6 --type Plasma/Applet --list | grep -q holy.spotify; then
+    kpackagetool6 --type Plasma/Applet --upgrade plasma/holy.spotify
+else
+    kpackagetool6 --type Plasma/Applet --install plasma/holy.spotify
+fi
+
 if kpackagetool6 --type KWin/Effect --list | grep -q holydrop; then
     kpackagetool6 --type KWin/Effect --upgrade kwin/holydrop
 else
