@@ -348,7 +348,7 @@ fn init_gpu(conn: &Connection, wl: &wl_surface::WlSurface, model: &pmx::Model, d
         ..Default::default()
     }))
     .context("no adapter")?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let (device, queue) = gfx::device(&adapter)?;
 
     let caps = surface.get_capabilities(&adapter);
     eprintln!("surface formats {:?} alpha {:?}", caps.formats, caps.alpha_modes);
@@ -372,7 +372,7 @@ fn bench(w: u32, h: u32, frames: u32) -> Result<()> {
         ..Default::default()
     }))?;
     println!("adapter: {}", adapter.get_info().name);
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let (device, queue) = gfx::device(&adapter)?;
 
     let msaa = std::env::var("MSAA").ok().and_then(|v| v.parse().ok()).unwrap_or(cfg.msaa);
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -419,7 +419,7 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     desc.backends = wgpu::Backends::VULKAN;
     let instance = wgpu::Instance::new(desc);
     let adapter = pollster::block_on(instance.request_adapter(&Default::default()))?;
-    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default()))?;
+    let (device, queue) = gfx::device(&adapter)?;
 
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
     let model_path = cfg.model_path();

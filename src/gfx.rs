@@ -795,6 +795,15 @@ impl Renderer {
     }
 }
 
+pub fn device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue)> {
+    let desc = wgpu::DeviceDescriptor {
+        // the default reserves memory in blocks of up to 256MB, and on an integrated GPU that is system RAM
+        memory_hints: wgpu::MemoryHints::MemoryUsage,
+        ..Default::default()
+    };
+    Ok(pollster::block_on(adapter.request_device(&desc))?)
+}
+
 fn texture_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
