@@ -452,19 +452,25 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     }
     // step through time so the cloth and hair have settled like they would on screen
     let steps = (secs * 30.0) as u32;
+    let mut start_head = None;
     for i in 0..steps {
         let at = t0 + Duration::from_secs_f32(i as f32 / 30.0);
         anim.update(at, &mut mats);
         anim.camera(at);
+        start_head.get_or_insert(anim.points()[0]);
     }
     anim.update(t0 + Duration::from_secs_f32(secs), &mut mats);
     renderer.set_skin(&mats);
     renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
     renderer.cam = anim.camera(t0 + Duration::from_secs_f32(secs));
-    // a straight close-up of the face, for checking expressions
-    if std::env::var("FACE").is_ok() {
-        let head = anim.points()[0];
-        renderer.cam = gfx::Cam { zoom: 6.0, rise: renderer.rise_to(head.y), ..Default::default() };
+    // a straight close-up of the face, for checking expressions; a number sets the zoom.
+    // It aims where the head was when the pose started, so shots at different times line up.
+    if let Ok(v) = std::env::var("FACE") {
+        let head = start_head.unwrap_or(anim.points()[0]);
+        let zoom = v.parse().unwrap_or(6.0);
+        // wider shots aim lower so the shoulders and arms stay in
+        let aim = head.y - 3.0 / zoom;
+        renderer.cam = gfx::Cam { zoom, rise: renderer.rise_to(aim), ..Default::default() };
     }
     renderer.wind = anim.wind(t0 + Duration::from_secs_f32(secs));
     renderer.slash = anim.slash(t0 + Duration::from_secs_f32(secs));
