@@ -137,7 +137,7 @@ const ARM_LIMIT: f32 = 72.0;
 const DEFAULT_SETTLE: [f32; 3] = [-3.0, 0.0, 1.5];
 const CORE: [&str; 7] = ["上半身", "上半身2", "下半身", "首", "頭", "左肩", "右肩"];
 
-// the hips lead and the head and hair follow a moment later
+// the hips and eyes lead and the head and hair follow a moment later
 fn bone_delay(name: &str, shy: bool) -> f32 {
     // the forearm twist has to be done before the arm moves, or the hand spins in view
     if name.contains('捩') && !name.contains('腕') {
@@ -146,7 +146,7 @@ fn bone_delay(name: &str, shy: bool) -> f32 {
     if shy {
         return bone_delay_shy(name);
     }
-    if name.contains("センター") || name.contains("下半身") || name.contains("腰") {
+    if name.contains("センター") || name.contains("下半身") || name.contains("腰") || name.contains('目') {
         0.0
     } else if name.contains("上半身") {
         0.04
@@ -394,9 +394,11 @@ impl Anim {
         out
     }
 
+    // the face is set before the head has turned, so the reaction reads first and the body follows
     fn face_at(&self, now: Instant) -> Vec<f32> {
-        let p = ((now - self.start).as_secs_f32() / (self.duration.get() * 1.2)).clamp(0.0, 1.0);
-        let e = p * p * (3.0 - 2.0 * p);
+        let lead = (self.duration.get() * 0.5).clamp(0.22, 0.4);
+        let p = ((now - self.start).as_secs_f32() / lead).clamp(0.0, 1.0);
+        let e = 1.0 - (1.0 - p).powi(3);
         self.face_from.iter().zip(&self.face_to).map(|(a, b)| a + (b - a) * e).collect()
     }
 
