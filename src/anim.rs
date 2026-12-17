@@ -26,6 +26,38 @@ fn smoother(p: f32) -> f32 {
     p * p * p * (p * (p * 6.0 - 15.0) + 10.0)
 }
 
+// snaps up in `rise` seconds and eases back to zero over `fall`
+fn jolt(t: f32, rise: f32, fall: f32) -> f32 {
+    if t < 0.0 {
+        0.0
+    } else if t < rise {
+        1.0 - (1.0 - t / rise).powi(3)
+    } else {
+        1.0 - smoother((t - rise) / fall)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reaction {
+    // startled: shoulders jump, body pulls back, arms fly up
+    Flinch,
+    // embarrassed: hunches, ducks the head and turns it away
+    Shrink,
+    // delighted: two small hops
+    Bounce,
+}
+
+impl Reaction {
+    fn parse(s: &str) -> Option<Reaction> {
+        match s {
+            "flinch" => Some(Reaction::Flinch),
+            "shrink" => Some(Reaction::Shrink),
+            "bounce" => Some(Reaction::Bounce),
+            _ => None,
+        }
+    }
+}
+
 
 pub struct Anim {
     skel: Skeleton,
@@ -84,6 +116,14 @@ pub struct Anim {
     slow: Cell<bool>,
     settles: HashMap<String, [f32; 3]>,
     settle: Cell<[f32; 3]>,
+    reactions: HashMap<String, Reaction>,
+    reaction: Option<Reaction>,
+    fidgets: HashMap<String, f32>,
+    fidget: f32,
+    // which way a shy turn goes, -1 or 1
+    side: f32,
+    shoulder_l: Option<usize>,
+    shoulder_r: Option<usize>,
     spin_diag: Cell<f32>,
     hold: Cell<(Instant, [f32; 3])>,
     phys: RefCell<crate::phys::Phys>,
@@ -154,6 +194,8 @@ impl Anim {
         let mut timings = HashMap::new();
         let mut stares = HashMap::new();
         let mut accents = HashMap::new();
+        let mut reactions = HashMap::new();
+        let mut fidgets = HashMap::new();
         let base = cfg.base.as_ref().and_then(|b| cfg.poses.get(b));
         for (name, def) in &cfg.poses {
             let mut p = Pose::new(n);
@@ -185,6 +227,17 @@ impl Anim {
             }
             timings.insert(name.clone(), (def.timing.as_deref() == Some("shy"), def.duration));
             settles.insert(name.clone(), def.settle.unwrap_or(DEFAULT_SETTLE));
+            if let Some(r) = &def.reaction {
+                match Reaction::parse(r) {
+                    Some(r) => {
+                        reactions.insert(name.clone(), r);
+                    }
+                    None => eprintln!("pose {name}: unknown reaction {r}"),
+                }
+            }
+            if let Some(f) = def.fidget {
+                fidgets.insert(name.clone(), f);
+            }
             if !def.accent.is_empty() {
                 let mut a = vec![0.0; morphs.len()];
                 for (morph, w) in &def.accent {
@@ -266,6 +319,13 @@ impl Anim {
             slow: Cell::new(false),
             settles,
             settle: Cell::new(DEFAULT_SETTLE),
+            reactions,
+            reaction: None,
+            fidgets,
+            fidget: 0.0,
+            side: 1.0,
+            shoulder_l: skel.find("左肩"),
+            shoulder_r: skel.find("右肩"),
             spin_diag: Cell::new(0.78),
             hold: Cell::new((ago, [0.0; 3])),
             seed: Cell::new(0x9e3779b9 ^ (ago.elapsed().as_nanos() as u32)),
@@ -312,6 +372,9 @@ impl Anim {
         self.start = now;
         self.kick = now;
         self.settle.set(self.settles.get(name).copied().unwrap_or(DEFAULT_SETTLE));
+        self.reaction = self.reactions.get(name).copied();
+        self.fidget = self.fidgets.get(name).copied().unwrap_or(0.0);
+        self.side = if self.rand() < 0.5 { -1.0 } else { 1.0 };
         self.cam_goal.set(self.cams.get(name).copied().unwrap_or_default());
     }
 
@@ -335,6 +398,73 @@ impl Anim {
         let p = ((now - self.start).as_secs_f32() / (self.duration.get() * 1.2)).clamp(0.0, 1.0);
         let e = p * p * (3.0 - 2.0 * p);
         self.face_from.iter().zip(&self.face_to).map(|(a, b)| a + (b - a) * e).collect()
+    }
+
+    // body reaction as the pose starts and restless movement while it holds, added over the eased pose;
+    // k is the time since the pose started, t the time since launch. Returns how far the feet leave the floor.
+    fn react(&self, pose: &mut Pose, k: f32, t: f32) -> f32 {
+        let add = |pose: &mut Pose, bone: Option<usize>, d: [f32; 3]| {
+            if let Some(i) = bone {
+                pose.rot[i] *= euler(d);
+            }
+        };
+        let shrug = |pose: &mut Pose, deg: f32| {
+            add(pose, self.shoulder_l, [0.0, 0.0, deg]);
+            add(pose, self.shoulder_r, [0.0, 0.0, -deg]);
+        };
+        let mut lift = 0.0;
+        match self.reaction {
+            Some(Reaction::Flinch) => {
+                let e = jolt(k, 0.1, 0.7);
+                shrug(pose, 18.0 * e);
+                add(pose, self.spine, [-8.0 * e, 0.0, 0.0]);
+                add(pose, self.spine2, [-4.0 * e, 0.0, 0.0]);
+                add(pose, self.neck, [4.0 * e, 0.0, 0.0]);
+                add(pose, self.head, [8.0 * e, 0.0, 0.0]);
+                add(pose, self.arm_l, [10.0 * e, 0.0, 26.0 * e]);
+                add(pose, self.arm_r, [10.0 * e, 0.0, -26.0 * e]);
+                if let Some(i) = self.center {
+                    pose.pos[i].y += 0.2 * e;
+                }
+            }
+            Some(Reaction::Shrink) => {
+                let e = jolt(k, 0.2, 1.4);
+                shrug(pose, 10.0 * e);
+                add(pose, self.spine, [5.0 * e, 0.0, 0.0]);
+                add(pose, self.neck, [-3.0 * e, 4.0 * self.side * e, 0.0]);
+                add(pose, self.head, [-6.0 * e, 8.0 * self.side * e, 3.0 * self.side * e]);
+                if let Some(i) = self.center {
+                    pose.pos[i].y -= 0.12 * e;
+                }
+            }
+            Some(Reaction::Bounce) => {
+                // a quick dip, then two hops with the second smaller
+                let dip = (PI_F * (k / 0.15).min(1.0)).sin();
+                let h = k - 0.12;
+                let hop = if (0.0..0.8).contains(&h) { (PI_F * h / 0.4).sin().abs() * (1.0 - h / 0.8) } else { 0.0 };
+                shrug(pose, 7.0 * hop);
+                add(pose, self.head, [0.0, 0.0, 5.0 * (PI_F * h.max(0.0) / 0.4).sin() * (1.0 - (h.max(0.0) / 0.8).min(1.0))]);
+                if let Some(i) = self.center {
+                    pose.pos[i].y += 0.6 * hop - 0.35 * dip;
+                }
+                lift = 0.45 * hop;
+            }
+            None => {}
+        }
+        if self.fidget > 0.0 {
+            // starts once the pose has landed
+            let f = self.fidget * smoother((k - self.duration.get() * 1.2) / 1.0);
+            if f > 0.0 {
+                let sway = (t * TAU / 2.6).sin();
+                add(pose, self.spine, [0.0, 0.0, 2.5 * sway * f]);
+                add(pose, self.hips, [0.0, 0.0, -1.5 * sway * f]);
+                // a shrug now and then rather than all the time
+                shrug(pose, 5.0 * (t * TAU / 5.0).sin().max(0.0).powi(6) * f);
+                // a glance to the side and back
+                add(pose, self.head, [0.0, 7.0 * self.side * (t * TAU / 7.0).sin().max(0.0).powi(3) * f, 0.0]);
+            }
+        }
+        lift
     }
 
     // morph weights for this frame, with an occasional blink on top
@@ -422,6 +552,7 @@ impl Anim {
         let st = self.settle.get();
         add(&mut pose, self.head, [st[0] * nod, 0.0, st[1] * nod]);
         add(&mut pose, self.spine, [st[2] * nod, 0.0, 0.0]);
+        let lift = self.react(&mut pose, k, t);
         // a small wind-up and dip, one full turn, then the pose settles; the head leads the body
         let (since, dir) = self.spin.get();
         let sk = (now - since).as_secs_f32();
@@ -448,7 +579,7 @@ impl Anim {
         self.apply_look(&mut pose, now);
         let mut g = Vec::new();
         self.body.resolve(&self.skel, &mut pose, &mut g);
-        self.legs.solve(&self.skel, &mut pose, 0.0, &mut g);
+        self.legs.solve(&self.skel, &mut pose, lift, &mut g);
 
         let dt = (now - self.phys_at.replace(now)).as_secs_f32();
         self.phys.borrow_mut().step(&self.skel, &mut pose, dt, &self.phys_cfg.get(), flare);

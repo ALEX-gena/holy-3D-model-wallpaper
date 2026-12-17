@@ -161,6 +161,10 @@ pub struct PoseDef {
     pub accent_secs: Option<f32>,
     // how the head and spine ease in as the pose lands: head pitch, head tilt, spine pitch
     pub settle: Option<[f32; 3]>,
+    // a quick bodily reaction as the pose starts: "flinch", "shrink" or "bounce"
+    pub reaction: Option<String>,
+    // restless small movements while the pose is held, 1 is normal
+    pub fidget: Option<f32>,
     #[serde(default)]
     pub cam: CamDef,
     #[serde(default)]
