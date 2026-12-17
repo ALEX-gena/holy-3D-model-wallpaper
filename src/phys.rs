@@ -50,6 +50,8 @@ struct Node {
     tail: Vec3,
     prev: Vec3,
     ready: bool,
+    // room kept between each thigh and the middle and tip of this bone, as in the rest pose
+    clear: Option<[[f32; 2]; 2]>,
 }
 
 #[derive(Clone, Copy)]
@@ -66,6 +68,29 @@ pub struct Phys {
     g: Vec<Mat4>,
     head: Option<usize>,
     scale: f32,
+    // hip and knee bones of each leg
+    legs: Vec<(usize, usize)>,
+}
+
+fn closest_on(a: Vec3, b: Vec3, p: Vec3) -> Vec3 {
+    let ab = b - a;
+    a + ab * ((p - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0)
+}
+
+// turns the bone out of the thighs until its middle and tip have their rest pose room again
+fn push_out(head: Vec3, mut tail: Vec3, len: f32, legs: &[(Vec3, Vec3)], clear: &[[f32; 2]; 2]) -> Vec3 {
+    for (&(a, b), room) in legs.iter().zip(clear) {
+        for (s, r) in [(0.5, room[0]), (1.0, room[1])] {
+            let p = head + (tail - head) * s;
+            let d = p - closest_on(a, b, p);
+            let dl = d.length();
+            if dl < r && dl > 1e-5 {
+                tail += d / dl * (r - dl) / s;
+                tail = head + (tail - head).normalize_or_zero() * len;
+            }
+        }
+    }
+    tail
 }
 
 fn family(name: &str, g: &Groups) -> Option<Family> {
@@ -99,6 +124,10 @@ impl Phys {
             d
         };
 
+        let legs: Vec<(usize, usize)> = ["左", "右"]
+            .iter()
+            .filter_map(|s| Some((skel.find(&format!("{s}足"))?, skel.find(&format!("{s}ひざ"))?)))
+            .collect();
         let mut nodes = Vec::new();
         for i in 0..n {
             let Some(f) = fam[i] else { continue };
@@ -117,12 +146,26 @@ impl Phys {
             if len < 0.05 || dir == Vec3::ZERO {
                 continue;
             }
-            nodes.push(Node { bone: i, parent: skel.parent(i), len, rest_dir: dir, family: f, tail: Vec3::ZERO, prev: Vec3::ZERO, ready: false });
+            // a skirt keeps the room it had from the thighs, so a lifted or turned leg
+            // pushes them out instead of showing through; capped near the thigh's own thickness
+            let clear = matches!(f, Family::Skirt).then(|| {
+                let mut c = [[0.0; 2]; 2];
+                for (room, &(hip, knee)) in c.iter_mut().zip(&legs) {
+                    let (a, b) = (skel.rest(hip), skel.rest(knee));
+                    let reach = 0.2 * (b - a).length();
+                    for (r, s) in room.iter_mut().zip([0.5, 1.0]) {
+                        let p = skel.rest(i) + dir * len * s;
+                        *r = (p - closest_on(a, b, p)).length().min(reach) * 0.95;
+                    }
+                }
+                c
+            });
+            nodes.push(Node { bone: i, parent: skel.parent(i), len, rest_dir: dir, family: f, tail: Vec3::ZERO, prev: Vec3::ZERO, ready: false, clear });
         }
         nodes.sort_by_key(|nd| depth(nd.bone));
         let head = skel.find("頭");
         let scale = head.map_or(1.0, |h| skel.rest(h).y / 17.68);
-        Phys { nodes, g: Vec::new(), head, scale }
+        Phys { nodes, g: Vec::new(), head, scale, legs }
     }
 
     // returns true while the cloth and hair are still swinging
@@ -142,6 +185,11 @@ impl Phys {
             Some(h) => (self.g[h].transform_point3(Vec3::new(0.0, 0.55 * self.scale, 0.0)), 1.3 * self.scale),
             None => (Vec3::ZERO, 0.0),
         };
+        let mut thighs = [(Vec3::ZERO, Vec3::ZERO); 2];
+        for (t, &(hip, knee)) in thighs.iter_mut().zip(&self.legs) {
+            *t = (self.g[hip].w_axis.truncate(), self.g[knee].w_axis.truncate());
+        }
+        let thighs = &thighs[..self.legs.len().min(2)];
         let mut moving = 0.0;
         for nd in &mut self.nodes {
             let gp = nd.parent.map_or(Mat4::IDENTITY, |p| self.g[p]);
@@ -187,6 +235,15 @@ impl Phys {
                 let clamped = head + delta * from * nd.len;
                 nd.prev += clamped - nd.tail;
                 nd.tail = clamped;
+            }
+            // after the swing limit, which is far too small to let a leg through
+            if let Some(clear) = &nd.clear {
+                let out = push_out(head, nd.tail, nd.len, thighs, clear);
+                if out != nd.tail {
+                    nd.prev += out - nd.tail;
+                    nd.tail = out;
+                    delta = Quat::from_rotation_arc(from, (out - head).normalize_or_zero());
+                }
             }
             let rb = delta * rp;
             pose.rot[nd.bone] = rp.inverse() * rb;
