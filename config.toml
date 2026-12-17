@@ -1074,5 +1074,7 @@ face_rim = 0.3       # rim strength on the face relative to the rest
 face_round = 0.8     # pull face normals toward a sphere, 0 keeps the model's
 hair_shine = 0.6     # hair highlight strength
 hair_slide = 0.25    # how far the highlight moves with the view angle
+fringe_shadow = 0.9  # shadow of the bangs on the face, 0 turns it off
+fringe_offset = 0.3  # how far that shadow falls along the light
 edge = 0.5           # outline width scale
 edge_tint = true     # outline color from the base color and shadow
