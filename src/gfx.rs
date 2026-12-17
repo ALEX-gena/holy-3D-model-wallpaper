@@ -160,6 +160,9 @@ struct Draw {
     cut: bool,
 }
 
+// brow morphs; while one is on, brows show more clearly through the bangs
+const BROW_MORPHS: [&str; 4] = ["怒り", "困る", "上", "下"];
+
 struct Targets {
     size: (u32, u32),
     msaa: Option<wgpu::TextureView>,
@@ -192,6 +195,9 @@ pub struct Renderer {
     fade: Vec<f32>,
     // the move of the strongest morph on each card vertex
     card: Vec<[f32; 3]>,
+    brow_morphs: Vec<usize>,
+    // strongest brow morph weight right now
+    brow: f32,
     moved: Vec<u32>,
     // per vertex morph offset, kept zero outside set_morphs
     acc: Vec<[f32; 3]>,
@@ -639,6 +645,8 @@ impl Renderer {
         Ok(Self {
             device, queue, format, pipes, pipe_brow, pipe_fringe, pipe_emote, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs,
+            brow_morphs: model.morphs.iter().enumerate().filter(|(_, m)| BROW_MORPHS.contains(&m.name.as_str())).map(|(i, _)| i).collect(),
+            brow: 0.0,
             fade: vec![0.0; model.vertices.len()],
             card: vec![[0.0; 3]; model.vertices.len()],
             emote, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
@@ -659,6 +667,7 @@ impl Renderer {
             return;
         }
         self.weights.copy_from_slice(w);
+        self.brow = self.brow_morphs.iter().map(|&i| w[i]).fold(0.0, f32::max).min(1.0);
 
         // vertices that moved last time have to be reset even if no morph touches them now
         let mut touched = std::mem::take(&mut self.moved);
@@ -791,7 +800,8 @@ impl Renderer {
             view_proj: view_proj.to_cols_array_2d(),
             light: [0.3, -0.5, 0.8, 0.0],
             eye: [eye.x, eye.y, eye.z, 0.0],
-            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32 * self.toon.edge, self.toon.see_alpha],
+            // brows behind the bangs come through more while they carry the expression
+            viewport: [size.0 as f32, size.1 as f32, 0.0015 * size.1 as f32 * self.toon.edge, self.toon.see_alpha + (1.0 - self.toon.see_alpha) * 0.7 * self.brow],
             wind: [self.wind[0], self.wind[1], self.wind[2], self.height],
             slash: [self.slash[0], self.slash[1], self.slash[2], size.0 as f32 / size.1 as f32],
             tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
