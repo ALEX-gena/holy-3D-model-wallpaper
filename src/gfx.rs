@@ -10,7 +10,6 @@ use crate::toon::{self, Toon};
 use crate::pmx;
 use crate::tex::{self, Kind, Mips};
 
-const MAX_BONES: usize = 512;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
 #[repr(C)]
@@ -268,7 +267,16 @@ impl Renderer {
             label: None,
             entries: &[
                 uniform_entry(0, wgpu::ShaderStages::VERTEX_FRAGMENT),
-                uniform_entry(1, wgpu::ShaderStages::VERTEX),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
                 texture_entry(2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
@@ -453,11 +461,13 @@ impl Renderer {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let identity = vec![glam::Mat4::IDENTITY.to_cols_array_2d(); MAX_BONES];
+        // sized to the model: outfit models carry 600 and more bones
+        let bone_count = model.bones.len().max(1);
+        let identity = vec![glam::Mat4::IDENTITY.to_cols_array_2d(); bone_count];
         let skin = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&identity),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
         });
         let ramp = device
             .create_texture_with_data(
@@ -506,7 +516,7 @@ impl Renderer {
                 normal,
                 uv: v.uv,
                 uv2: v.uv2,
-                bones: v.bones.map(|b| b.clamp(0, MAX_BONES as i32 - 1) as u32),
+                bones: v.bones.map(|b| b.clamp(0, bone_count as i32 - 1) as u32),
                 weights: v.weights,
                 tangent,
                 bitangent,
@@ -742,7 +752,7 @@ impl Renderer {
     }
 
     pub fn set_skin(&self, mats: &[glam::Mat4]) {
-        let m: Vec<[[f32; 4]; 4]> = mats.iter().take(MAX_BONES).map(|m| m.to_cols_array_2d()).collect();
+        let m: Vec<[[f32; 4]; 4]> = mats.iter().take(self.skin.size() as usize / 64).map(|m| m.to_cols_array_2d()).collect();
         self.queue.write_buffer(&self.skin, 0, bytemuck::cast_slice(&m));
     }
 

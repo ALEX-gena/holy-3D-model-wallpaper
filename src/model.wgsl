@@ -20,7 +20,7 @@ struct Mat {
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
-@group(0) @binding(1) var<uniform> skin: array<mat4x4<f32>, 512>;
+@group(0) @binding(1) var<storage, read> skin: array<mat4x4<f32>>;
 @group(0) @binding(2) var ramp_tex: texture_2d<f32>;
 @group(0) @binding(3) var ramp_samp: sampler;
 @group(1) @binding(0) var<uniform> m: Mat;
