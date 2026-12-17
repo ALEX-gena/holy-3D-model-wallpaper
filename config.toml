@@ -1076,5 +1076,7 @@ hair_shine = 0.6     # hair highlight strength
 hair_slide = 0.25    # how far the highlight moves with the view angle
 fringe_shadow = 0.9  # shadow of the bangs on the face, 0 turns it off
 fringe_offset = 0.3  # how far that shadow falls along the light
+edge_rim = 1.0       # thin even rim on edges facing the light, 0 turns it off
+edge_rim_width = 0.0045 # its width as a fraction of the screen height
 edge = 0.5           # outline width scale
 edge_tint = true     # outline color from the base color and shadow
