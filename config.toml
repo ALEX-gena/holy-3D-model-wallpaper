@@ -1096,8 +1096,7 @@ jacket = ["Jacket_"]
 cloth = ["Headwear_", "Cord_", "Bracelet_"]
 
 # the winter outfit: the scarf, ribbon, belts and bag have long chains that curl up
-# when loose, so they swing like the jacket; the shirt hem stays put or it pokes
-# through the jacket
+# when loose, so they swing like the jacket
 [profiles.asteriassr01.groups]
 hair = ["Hair_"]
 bangs = ["Bangs_"]
