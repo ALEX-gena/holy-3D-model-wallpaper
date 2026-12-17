@@ -496,6 +496,11 @@ impl Anim {
         [speed.sqrt().min(1.0), dir * TAU * smoother(u) * 1.6, dir]
     }
 
+    pub fn reseed(&self, seed: u32) {
+        // xorshift never leaves zero
+        self.seed.set(seed.max(1));
+    }
+
     fn rand(&self) -> f32 {
         let mut x = self.seed.get();
         x ^= x << 13;

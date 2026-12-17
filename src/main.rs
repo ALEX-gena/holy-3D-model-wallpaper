@@ -428,6 +428,10 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     let mut renderer = gfx::Renderer::new(device.clone(), queue.clone(), format, &model, dir, cfg.msaa, &cfg.toon)?;
 
     let mut anim = anim::Anim::new(&model.bones, &model.morphs, &cfg);
+    // a fixed seed gives the same framing every run, for before and after comparisons
+    if let Some(s) = std::env::var("SEED").ok().and_then(|s| s.parse().ok()) {
+        anim.reseed(s);
+    }
     let t0 = Instant::now();
     if let Some(name) = pose {
         let cur = anim.current(t0);
