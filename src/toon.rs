@@ -33,6 +33,9 @@ pub struct Toon {
     // hair highlight strength and how far it slides with the view angle
     pub hair_shine: f32,
     pub hair_slide: f32,
+    // shadow the bangs cast on the face, and how far it falls along the light in model units
+    pub fringe_shadow: f32,
+    pub fringe_offset: f32,
     // outline width scale
     pub edge: f32,
     // outline color comes from the base color and the shadow ramp
@@ -58,6 +61,8 @@ impl Default for Toon {
             face_round: 0.8,
             hair_shine: 0.6,
             hair_slide: 0.25,
+            fringe_shadow: 0.9,
+            fringe_offset: 0.3,
             edge: 0.5,
             edge_tint: true,
         }

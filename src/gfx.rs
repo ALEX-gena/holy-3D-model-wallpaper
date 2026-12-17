@@ -43,6 +43,8 @@ struct Globals {
     look: [f32; 4],
     // saturation, darkening toward the feet, black lift, floor height
     grade: [f32; 4],
+    // bangs shadow strength, offset along the light in model units
+    fringe: [f32; 4],
 }
 
 #[repr(C)]
@@ -148,6 +150,7 @@ struct Draw {
     double_sided: bool,
     edge: bool,
     hair: bool,
+    face: bool,
     brow: bool,
     // has see-through texels, so it needs the alpha test
     cut: bool,
@@ -163,9 +166,10 @@ pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     format: wgpu::TextureFormat,
-    // indexed by hair, double sided and alpha tested, one bit each
+    // indexed by stencil marking (hair or face), double sided and alpha tested, one bit each
     pipes: Vec<wgpu::RenderPipeline>,
     pipe_brow: wgpu::RenderPipeline,
+    pipe_fringe: wgpu::RenderPipeline,
     // solid, alpha tested
     pipe_edge: [wgpu::RenderPipeline; 2],
     pipe_wind: wgpu::RenderPipeline,
@@ -289,7 +293,8 @@ impl Renderer {
             immediate_size: 0,
         });
 
-        // hair marks the stencil; brows are redrawn behind it where it covers them
+        // hair marks the stencil with 1 and the face with 2; brows are redrawn behind hair,
+        // and the bangs shadow lands only where the face is left uncovered
         let mark = wgpu::StencilFaceState { compare: wgpu::CompareFunction::Always, fail_op: wgpu::StencilOperation::Keep, depth_fail_op: wgpu::StencilOperation::Keep, pass_op: wgpu::StencilOperation::Replace };
         let only = wgpu::StencilFaceState { compare: wgpu::CompareFunction::Equal, ..wgpu::StencilFaceState::IGNORE };
         let make_pipe = |cull: Option<wgpu::Face>, vs: &str, fs: &str, stencil: wgpu::StencilState, depth: wgpu::CompareFunction, blend: Option<wgpu::BlendState>| {
@@ -341,6 +346,17 @@ impl Renderer {
             })
             .collect();
         let pipe_brow = make_pipe(None, "vs", "fs_brow", read, wgpu::CompareFunction::Greater, Some(wgpu::BlendState::ALPHA_BLENDING));
+        // the stencil is bumped on the first hit so overlapping strands darken a pixel once
+        let once = wgpu::StencilFaceState { pass_op: wgpu::StencilOperation::IncrementClamp, ..only };
+        let multiply = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Dst, dst_factor: wgpu::BlendFactor::Zero, operation: wgpu::BlendOperation::Add };
+        let pipe_fringe = make_pipe(
+            None,
+            "vs_fringe",
+            "fs_fringe",
+            wgpu::StencilState { front: once, back: once, read_mask: 0xff, write_mask: 0xff },
+            less,
+            Some(wgpu::BlendState { color: multiply, alpha: wgpu::BlendComponent::REPLACE }),
+        );
         let pipe_edge = [
             make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge_solid", plain.clone(), less, None),
             make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge", plain, less, None),
@@ -573,6 +589,7 @@ impl Renderer {
                 double_sided: m.flags & 1 != 0,
                 edge: m.flags & 0x10 != 0 && m.edge_size > 0.0 && kind(&m.name) < 2.5,
                 hair: kind(&m.name) == 2.0,
+                face: m.name.to_lowercase().starts_with("face"),
                 cut,
                 brow: kind(&m.name) == 4.0,
             });
@@ -592,7 +609,7 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipes, pipe_brow, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
+            device, queue, format, pipes, pipe_brow, pipe_fringe, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
             vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
@@ -721,6 +738,7 @@ impl Renderer {
             tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
             grade: [self.toon.sat, self.toon.ground, self.toon.lift, self.center.y - self.height * 0.5],
             look: [self.toon.face_rim, self.toon.hair_shine, self.toon.hair_slide, self.toon.edge_tint as u32 as f32],
+            fringe: [self.toon.fringe_shadow, self.toon.fringe_offset, 0.0, 0.0],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 
@@ -747,12 +765,21 @@ impl Renderer {
             pass.set_bind_group(0, &self.globals_bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-            pass.set_stencil_reference(1);
             for d in &self.draws {
-                pass.set_pipeline(&self.pipes[d.hair as usize * 4 + d.double_sided as usize * 2 + d.cut as usize]);
+                pass.set_stencil_reference(if d.face { 2 } else { 1 });
+                pass.set_pipeline(&self.pipes[(d.hair || d.face) as usize * 4 + d.double_sided as usize * 2 + d.cut as usize]);
                 pass.set_bind_group(1, &d.bind, &[]);
                 pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
             }
+            if self.toon.fringe_shadow > 0.0 {
+                pass.set_stencil_reference(2);
+                pass.set_pipeline(&self.pipe_fringe);
+                for d in self.draws.iter().filter(|d| d.hair) {
+                    pass.set_bind_group(1, &d.bind, &[]);
+                    pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
+                }
+            }
+            pass.set_stencil_reference(1);
             if self.toon.see_through {
                 pass.set_pipeline(&self.pipe_brow);
                 for d in self.draws.iter().filter(|d| d.brow) {

@@ -8,6 +8,7 @@ struct Globals {
     tune: vec4<f32>,
     look: vec4<f32>,
     grade: vec4<f32>,
+    fringe: vec4<f32>,
 }
 
 struct Mat {
@@ -182,6 +183,33 @@ fn fs_brow(i: VsOut) -> @location(0) vec4<f32> {
         discard;
     }
     return vec4<f32>(tex.rgb * m.diffuse.rgb * 0.6, g.viewport.w);
+}
+
+// bangs shadow: hair moved along the light on screen, kept to face pixels by the stencil
+@vertex
+fn vs_fringe(v: VsIn) -> EdgeOut {
+    var o: EdgeOut;
+    let sk = skin[v.bones.x] * v.weights.x
+        + skin[v.bones.y] * v.weights.y
+        + skin[v.bones.z] * v.weights.z
+        + skin[v.bones.w] * v.weights.w;
+    let clip = g.view_proj * (sk * vec4<f32>(v.pos, 1.0));
+    // only x and y move, so the depth test still drops hair behind the face
+    let shift = g.view_proj * vec4<f32>(normalize(g.light.xyz) * g.fringe.y, 0.0);
+    o.clip = vec4<f32>(clip.xy + shift.xy, clip.zw);
+    o.uv = v.uv;
+    return o;
+}
+
+@fragment
+fn fs_fringe(i: EdgeOut) -> @location(0) vec4<f32> {
+    let tex = textureSample(base_tex, samp, i.uv);
+    if tex.a * m.diffuse.a < 0.5 {
+        discard;
+    }
+    let dark = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(0.0, 1.5 / 8.0), 0.0).rgb;
+    let lit = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(1.0, 1.5 / 8.0), 0.0).rgb;
+    return vec4<f32>(clamp(mix(vec3<f32>(1.0), dark / max(lit, vec3<f32>(0.01)), g.fringe.x), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 
 struct EdgeOut {
