@@ -40,6 +40,7 @@ struct VsIn {
     @location(6) bitangent: vec3<f32>,
     @location(7) edge: f32,
     @location(8) uv2: vec2<f32>,
+    @location(9) fade: f32,
 }
 
 struct VsOut {
@@ -50,6 +51,7 @@ struct VsOut {
     @location(3) tangent: vec3<f32>,
     @location(4) bitangent: vec3<f32>,
     @location(5) uv2: vec2<f32>,
+    @location(6) fade: f32,
 }
 
 @vertex
@@ -67,6 +69,7 @@ fn vs(v: VsIn) -> VsOut {
     o.bitangent = (sk * vec4<f32>(v.bitangent, 0.0)).xyz;
     o.uv = v.uv;
     o.uv2 = v.uv2;
+    o.fade = v.fade;
     return o;
 }
 
@@ -182,6 +185,13 @@ fn shade(i: VsOut, base: vec3<f32>) -> vec4<f32> {
     col *= 1.0 + KEY_COLOR * thin;
 
     return vec4<f32>(col, 1.0);
+}
+
+// blush, sweat and tears keep their soft painted edges instead of the alpha test
+@fragment
+fn fs_emote(i: VsOut) -> @location(0) vec4<f32> {
+    let tex = textureSample(base_tex, samp, i.uv);
+    return vec4<f32>(tex.rgb * m.diffuse.rgb, tex.a * m.diffuse.a * i.fade);
 }
 
 // brows drawn again where bangs cover them

@@ -25,6 +25,8 @@ struct GpuVertex {
     tangent: [f32; 3],
     bitangent: [f32; 3],
     edge: f32,
+    // alpha of blush, sweat and tear cards, set from their morph weight
+    fade: f32,
 }
 
 #[repr(C)]
@@ -152,6 +154,8 @@ struct Draw {
     hair: bool,
     face: bool,
     brow: bool,
+    // blush, sweat and tears, painted with soft alpha
+    emote: bool,
     // has see-through texels, so it needs the alpha test
     cut: bool,
 }
@@ -170,6 +174,7 @@ pub struct Renderer {
     pipes: Vec<wgpu::RenderPipeline>,
     pipe_brow: wgpu::RenderPipeline,
     pipe_fringe: wgpu::RenderPipeline,
+    pipe_emote: wgpu::RenderPipeline,
     // solid, alpha tested
     pipe_edge: [wgpu::RenderPipeline; 2],
     pipe_wind: wgpu::RenderPipeline,
@@ -182,6 +187,11 @@ pub struct Renderer {
     base: Vec<GpuVertex>,
     morphs: Vec<Vec<(u32, [f32; 3])>>,
     weights: Vec<f32>,
+    // vertices of the blush, sweat and tear cards, and their pending alpha in set_morphs
+    emote: Vec<bool>,
+    fade: Vec<f32>,
+    // the move of the strongest morph on each card vertex
+    card: Vec<[f32; 3]>,
     moved: Vec<u32>,
     // per vertex morph offset, kept zero outside set_morphs
     acc: Vec<[f32; 3]>,
@@ -308,7 +318,7 @@ impl Renderer {
                     buffers: &[Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<GpuVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 8 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3, 7 => Float32],
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x2, 8 => Float32x2, 3 => Uint32x4, 4 => Float32x4, 5 => Float32x3, 6 => Float32x3, 7 => Float32, 9 => Float32],
                     })],
                 },
                 primitive: wgpu::PrimitiveState {
@@ -356,6 +366,15 @@ impl Renderer {
             wgpu::StencilState { front: once, back: once, read_mask: 0xff, write_mask: 0xff },
             less,
             Some(wgpu::BlendState { color: multiply, alpha: wgpu::BlendComponent::REPLACE }),
+        );
+        let keep_alpha = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
+        let pipe_emote = make_pipe(
+            None,
+            "vs",
+            "fs_emote",
+            plain.clone(),
+            less,
+            Some(wgpu::BlendState { color: wgpu::BlendState::ALPHA_BLENDING.color, alpha: keep_alpha }),
         );
         let pipe_edge = [
             make_pipe(Some(wgpu::Face::Front), "vs_edge", "fs_edge_solid", plain.clone(), less, None),
@@ -470,7 +489,9 @@ impl Renderer {
 
         let normals = round_faces(model, toon.face_round);
         let tb = tangents(model, &normals);
-        let verts: Vec<GpuVertex> = model
+        let emote = emote_vertices(model);
+        let morphs = flatten_morphs(&model.morphs);
+        let mut verts: Vec<GpuVertex> = model
             .vertices
             .iter()
             .zip(tb.iter().zip(&normals))
@@ -484,14 +505,20 @@ impl Renderer {
                 tangent,
                 bitangent,
                 edge: v.edge,
+                fade: 1.0,
             })
             .collect();
+        // cards that a morph brings out stay invisible until it does
+        for &(v, _) in morphs.iter().flatten() {
+            if emote[v as usize] {
+                verts[v as usize].fade = 0.0;
+            }
+        }
         let vertices = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&verts),
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         });
-        let morphs = flatten_morphs(&model.morphs);
         let indices = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
             contents: bytemuck::cast_slice(&model.indices),
@@ -592,6 +619,7 @@ impl Renderer {
                 face: m.name.to_lowercase().starts_with("face"),
                 cut,
                 brow: kind(&m.name) == 4.0,
+                emote: m.name.to_lowercase().starts_with("emotions"),
             });
             first += m.index_count;
         }
@@ -609,8 +637,11 @@ impl Renderer {
         }
 
         Ok(Self {
-            device, queue, format, pipes, pipe_brow, pipe_fringe, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
-            vertices, base: verts, weights: vec![0.0; morphs.len()], morphs, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
+            device, queue, format, pipes, pipe_brow, pipe_fringe, pipe_emote, pipe_edge, pipe_wind, pipe_slash, globals, skin, globals_bind, toon: *toon,
+            vertices, base: verts, weights: vec![0.0; morphs.len()], morphs,
+            fade: vec![0.0; model.vertices.len()],
+            card: vec![[0.0; 3]; model.vertices.len()],
+            emote, moved: Vec::new(), acc: vec![[0.0; 3]; model.vertices.len()],
             indices, draws, targets: None, samples,
             center: (lo + hi) * 0.5,
             bounds: (lo, hi),
@@ -633,11 +664,26 @@ impl Renderer {
         let mut touched = std::mem::take(&mut self.moved);
         let reset = touched.len();
         let mut moved = Vec::new();
+        let mut cards = Vec::new();
         for (m, &wt) in self.morphs.iter().zip(&self.weights) {
             if wt == 0.0 {
                 continue;
             }
             for &(v, d) in m {
+                // a card hidden inside the head would stay half buried at part weight, so it moves all
+                // the way out and fades in instead. Several morphs share some cards; the strongest one
+                // places them, as adding full moves would push them past their spot.
+                if self.emote[v as usize] {
+                    let f = &mut self.fade[v as usize];
+                    if *f == 0.0 {
+                        cards.push(v);
+                    }
+                    if wt > *f {
+                        *f = wt;
+                        self.card[v as usize] = d;
+                    }
+                    continue;
+                }
                 let e = &mut self.acc[v as usize];
                 if *e == [0.0; 3] {
                     moved.push(v);
@@ -646,6 +692,11 @@ impl Renderer {
                     e[k] += d[k] * wt;
                 }
             }
+        }
+        for &v in &cards {
+            // card vertices get no other moves, so their offset is still zero here
+            self.acc[v as usize] = self.card[v as usize];
+            moved.push(v);
         }
         touched.extend_from_slice(&moved);
         if touched.len() > reset {
@@ -668,6 +719,9 @@ impl Renderer {
                 let g = &mut run[v as usize - lo];
                 for k in 0..3 {
                     g.pos[k] += d[k];
+                }
+                if self.emote[v as usize] {
+                    g.fade = std::mem::take(&mut self.fade[v as usize]);
                 }
             }
             self.queue.write_buffer(&self.vertices, lo as u64 * size, bytemuck::cast_slice(&run));
@@ -770,7 +824,7 @@ impl Renderer {
             pass.set_bind_group(0, &self.globals_bind, &[]);
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.set_index_buffer(self.indices.slice(..), wgpu::IndexFormat::Uint32);
-            for d in &self.draws {
+            for d in self.draws.iter().filter(|d| !d.emote) {
                 pass.set_stencil_reference(if d.face { 2 } else { 1 });
                 pass.set_pipeline(&self.pipes[(d.hair || d.face) as usize * 4 + d.double_sided as usize * 2 + d.cut as usize]);
                 pass.set_bind_group(1, &d.bind, &[]);
@@ -783,6 +837,11 @@ impl Renderer {
                     pass.set_bind_group(1, &d.bind, &[]);
                     pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
                 }
+            }
+            pass.set_pipeline(&self.pipe_emote);
+            for d in self.draws.iter().filter(|d| d.emote) {
+                pass.set_bind_group(1, &d.bind, &[]);
+                pass.draw_indexed(d.first..d.first + d.count, 0, 0..1);
             }
             pass.set_stencil_reference(1);
             if self.toon.see_through {
@@ -884,6 +943,22 @@ fn upload(device: &wgpu::Device, queue: &wgpu::Queue, m: &Mips) -> wgpu::Texture
             &m.data,
         )
         .create_view(&Default::default())
+}
+
+// vertices of the materials holding blush, sweat and tears
+fn emote_vertices(model: &pmx::Model) -> Vec<bool> {
+    let mut emote = vec![false; model.vertices.len()];
+    let mut at = 0usize;
+    for m in &model.materials {
+        let n = m.index_count as usize;
+        if m.name.to_lowercase().starts_with("emotions") {
+            for &i in &model.indices[at..at + n] {
+                emote[i as usize] = true;
+            }
+        }
+        at += n;
+    }
+    emote
 }
 
 fn flatten_morphs(morphs: &[pmx::Morph]) -> Vec<Vec<(u32, [f32; 3])>> {
