@@ -43,8 +43,8 @@ struct Globals {
     look: [f32; 4],
     // saturation, darkening toward the feet, black lift, floor height
     grade: [f32; 4],
-    // bangs shadow strength, offset along the light in model units
-    fringe: [f32; 4],
+    // bangs shadow strength and offset along the light in model units, thin rim width in pixels and strength
+    misc: [f32; 4],
 }
 
 #[repr(C)]
@@ -738,7 +738,7 @@ impl Renderer {
             tune: [self.shine, self.toon.rim, self.toon.rim_width, self.toon.rim_soft],
             grade: [self.toon.sat, self.toon.ground, self.toon.lift, self.center.y - self.height * 0.5],
             look: [self.toon.face_rim, self.toon.hair_shine, self.toon.hair_slide, self.toon.edge_tint as u32 as f32],
-            fringe: [self.toon.fringe_shadow, self.toon.fringe_offset, 0.0, 0.0],
+            misc: [self.toon.fringe_shadow, self.toon.fringe_offset, self.toon.edge_rim_width * size.1 as f32, self.toon.edge_rim],
         };
         self.queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
 

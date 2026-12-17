@@ -8,7 +8,7 @@ struct Globals {
     tune: vec4<f32>,
     look: vec4<f32>,
     grade: vec4<f32>,
-    fringe: vec4<f32>,
+    misc: vec4<f32>,
 }
 
 struct Mat {
@@ -172,6 +172,15 @@ fn shade(i: VsOut, base: vec3<f32>) -> vec4<f32> {
     let grey = dot(col, vec3<f32>(0.3, 0.59, 0.11));
     col = mix(vec3<f32>(grey), col, g.grade.x);
 
+    // thin rim of even width in pixels on silhouettes facing the light: the mesh normal's
+    // facing ratio over its screen derivative says how many pixels remain to the edge.
+    // abs keeps the back of double sided cloth from lighting up whole.
+    let facing = abs(dot(normalize(i.normal), v));
+    let to_edge = facing / max(fwidth(facing), 1e-4);
+    let thin = (1.0 - smoothstep(g.misc.z * 0.5, g.misc.z, to_edge)) * side * g.misc.w;
+    // multiplied in, so lit surfaces glow and dark cloth barely changes
+    col *= 1.0 + KEY_COLOR * thin;
+
     return vec4<f32>(col, 1.0);
 }
 
@@ -195,7 +204,7 @@ fn vs_fringe(v: VsIn) -> EdgeOut {
         + skin[v.bones.w] * v.weights.w;
     let clip = g.view_proj * (sk * vec4<f32>(v.pos, 1.0));
     // only x and y move, so the depth test still drops hair behind the face
-    let shift = g.view_proj * vec4<f32>(normalize(g.light.xyz) * g.fringe.y, 0.0);
+    let shift = g.view_proj * vec4<f32>(normalize(g.light.xyz) * g.misc.y, 0.0);
     o.clip = vec4<f32>(clip.xy + shift.xy, clip.zw);
     o.uv = v.uv;
     return o;
@@ -209,7 +218,7 @@ fn fs_fringe(i: EdgeOut) -> @location(0) vec4<f32> {
     }
     let dark = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(0.0, 1.5 / 8.0), 0.0).rgb;
     let lit = textureSampleLevel(ramp_tex, ramp_samp, vec2<f32>(1.0, 1.5 / 8.0), 0.0).rgb;
-    return vec4<f32>(clamp(mix(vec3<f32>(1.0), dark / max(lit, vec3<f32>(0.01)), g.fringe.x), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    return vec4<f32>(clamp(mix(vec3<f32>(1.0), dark / max(lit, vec3<f32>(0.01)), g.misc.x), vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 
 struct EdgeOut {

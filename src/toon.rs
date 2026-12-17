@@ -36,6 +36,9 @@ pub struct Toon {
     // shadow the bangs cast on the face, and how far it falls along the light in model units
     pub fringe_shadow: f32,
     pub fringe_offset: f32,
+    // thin rim of even width on silhouettes facing the light; width is a fraction of the screen height
+    pub edge_rim: f32,
+    pub edge_rim_width: f32,
     // outline width scale
     pub edge: f32,
     // outline color comes from the base color and the shadow ramp
@@ -63,6 +66,8 @@ impl Default for Toon {
             hair_slide: 0.25,
             fringe_shadow: 0.9,
             fringe_offset: 0.3,
+            edge_rim: 1.0,
+            edge_rim_width: 0.0045,
             edge: 0.5,
             edge_tint: true,
         }
