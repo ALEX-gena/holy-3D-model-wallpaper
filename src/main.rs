@@ -461,6 +461,11 @@ fn shot(out: &str, pose: Option<&str>, secs: f32) -> Result<()> {
     renderer.set_skin(&mats);
     renderer.set_morphs(&anim.weights(t0 + Duration::from_secs_f32(secs)));
     renderer.cam = anim.camera(t0 + Duration::from_secs_f32(secs));
+    // a straight close-up of the face, for checking expressions
+    if std::env::var("FACE").is_ok() {
+        let head = anim.points()[0];
+        renderer.cam = gfx::Cam { zoom: 6.0, rise: renderer.rise_to(head.y), ..Default::default() };
+    }
     renderer.wind = anim.wind(t0 + Duration::from_secs_f32(secs));
     renderer.slash = anim.slash(t0 + Duration::from_secs_f32(secs));
     renderer.shine = cfg.shine;

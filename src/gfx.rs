@@ -705,6 +705,11 @@ impl Renderer {
         [c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5]
     }
 
+    // the Cam rise that puts the look point at this height
+    pub fn rise_to(&self, y: f32) -> f32 {
+        (y - self.center.y) / self.height
+    }
+
     // screen rectangle around the model's rest box, normalized like project
     pub fn screen_box(&self, aspect: f32) -> [f32; 4] {
         let (lo, hi) = self.bounds;
